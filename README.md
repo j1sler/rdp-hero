@@ -1,0 +1,97 @@
+# RDP Hero
+
+A modern, tabbed connection manager for **RDP, SSH and Serial** on Windows, with built-in
+[Passbolt](https://www.passbolt.com/) password manager support. It is meant as a fresh alternative to tools
+like mRemoteNG, with a strict "no secret on disk" design.
+
+> **Status: early prototype (0.1.0).** It works, but has had little live testing. Read the
+> [disclaimer](#disclaimer) before using it with real credentials.
+
+## Features
+
+- **Tabs for every protocol**: embedded Windows Remote Desktop (RDP), SSH and serial terminals in one window.
+- **Connection tree** with folders, drag and drop, duplicate, and quick search (**Ctrl+K**).
+- **RDP**: NLA/CredSSP, strict server authentication ([one limit](SECURITY.md#known-limits-of-the-prototype)), Remote Credential Guard and Restricted Admin, dynamic
+  resolution, mixed-DPI full screen, and detaching a live session into its own window.
+- **SSH and Serial**: xterm.js terminal in WebView2, strict SSH host-key checking, COM port settings.
+- **Passbolt**: native API client (GPG/JWT login, server key pinning). Credentials are fetched per connection
+  and matched to hosts automatically. Saved accounts store a username, domain, label and
+  optional Passbolt id, never a password.
+- **Auto-lock**: idle timeout, Windows lock and exit lock the vault and clear RDP Hero's own secret buffers
+  (see [SECURITY.md](SECURITY.md) for the limits).
+- **RDP clipboard sharing is off by default**; turn it on per connection.
+
+## Requirements
+
+- Windows 10 1809 or newer (x64); developed on Windows 11.
+- [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) for SSH and
+  Serial terminals (already installed on current Windows 11). RDP works without it.
+- Optional: a Passbolt server (v4 or v5) for stored credentials.
+
+## Install
+
+Download from the [Releases](https://github.com/j1sler/rdp-hero/releases) page:
+
+- `RdpHero-Setup-<version>.exe`: installer. Installs per user by default, no admin rights needed.
+- `RdpHero-Portable-<version>.zip`: extract anywhere and run `RdpHero.exe`.
+
+Both are self-contained, so no .NET runtime is needed. The builds are **not code-signed yet**, so Windows
+SmartScreen may warn you the first time. Settings live in `%APPDATA%\RdpHero` and stay there if you uninstall.
+
+## Build from source
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```powershell
+git clone https://github.com/j1sler/rdp-hero.git
+cd rdp-hero
+dotnet build RdpHero.slnx -c Release
+dotnet test RdpHero.slnx -c Release      # needs an interactive desktop session for the WPF/WebView2 tests
+.\src\RdpHero\bin\Release\net10.0-windows\RdpHero.exe
+```
+
+To build the installer and portable zip yourself, install [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+and run:
+
+```powershell
+.\installer\build-installer.ps1           # output goes to .\artifacts\
+```
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `src/RdpHero` | WPF application (views, view models, RDP/SSH/Serial sessions, Passbolt client) |
+| `tests/RdpHero.Tests` | xUnit tests |
+| `installer` | Inno Setup script and build script |
+| `lab` | Optional scripts that build a local Hyper-V/Docker test lab (domain, Passbolt, SSH). See [lab/README.md](lab/README.md). |
+| `docs/PROGRESS.md` | Design decisions, security rules and progress notes |
+
+## Security
+
+The security rules the code follows are listed in
+[docs/PROGRESS.md](docs/PROGRESS.md#hard-security-rules-non-negotiable). To report a vulnerability, see
+[SECURITY.md](SECURITY.md). Please do not open public issues for security problems.
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Disclaimer
+
+RDP Hero is free, open-source software provided **"as is", without warranty of any kind**, as stated in the
+[MIT License](LICENSE). It is an early prototype that handles remote-access credentials. You use it at your own
+risk. The authors and contributors are not liable for any damage, data loss, security incident or other
+consequence of using it.
+
+- Test it in a lab or with test accounts before using it with production systems or credentials.
+- Follow your organisation's security policies and get approval before using it on systems you do not own.
+- Only connect to systems you are authorised to access.
+
+RDP Hero is an independent project. It is not affiliated with, endorsed by or sponsored by Microsoft,
+Passbolt SA or the mRemoteNG project. All product names and trademarks belong to their owners.
+
+## License
+
+[MIT](LICENSE). Third-party components and their licenses are listed in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

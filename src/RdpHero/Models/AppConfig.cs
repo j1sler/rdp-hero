@@ -1,0 +1,73 @@
+using System.Collections.ObjectModel;
+
+namespace RdpHero.Models;
+
+/// <summary>
+/// Root of the on-disk configuration. Contains non-secret data only:
+/// hosts, ports, folder structure, Passbolt resource ids and UI prefs.
+/// Credentials are never stored here.
+/// </summary>
+public sealed class AppConfig
+{
+    public int Version { get; set; } = 1;
+
+    public PassboltSettings Passbolt { get; set; } = new();
+
+    public UiSettings Ui { get; set; } = new();
+
+    public ObservableCollection<ConnectionNode> Connections { get; set; } = new();
+
+    /// <summary>Saved sign-in identities (username/domain only, never passwords).</summary>
+    public ObservableCollection<CredentialAccount> Accounts { get; set; } = new();
+
+    /// <summary>Account used by connections set to "Automatic" when no Passbolt entry matches.</summary>
+    public Guid? DefaultAccountId { get; set; }
+
+    /// <summary>
+    /// Servers the user allowed "Automatic" to sign in to with a default account, as
+    /// "account fingerprint@host:port". The default account is never sent to a server that is not listed.
+    /// </summary>
+    public List<string> DefaultAccountServers { get; set; } = new();
+
+    public CredentialAccount? FindAccount(Guid? id) =>
+        id == null ? null : Accounts.FirstOrDefault(account => account.Id == id);
+}
+
+public sealed class PassboltSettings
+{
+    /// <summary>Base URL of the Passbolt server, e.g. https://passbolt.example.com</summary>
+    public string? ServerUrl { get; set; }
+
+    /// <summary>Account email used for Passbolt login.</summary>
+    public string? Email { get; set; }
+
+    /// <summary>
+    /// UUID of the Passbolt user account.
+    /// Sent with every JWT login/refresh request.
+    /// </summary>
+    public string? UserId { get; set; }
+
+    /// <summary>
+    /// Fingerprint (hex) of the Passbolt server key, pinned on first use.
+    /// Passbolt may report SHA-1 (40 hex chars) or SHA-256 (64 hex chars);
+    /// the primary key fingerprint is computed and checked on each unlock.
+    /// </summary>
+    public string? PinnedServerKeyFingerprint { get; set; }
+
+    /// <summary>True once the private key file has been imported (DPAPI protected).</summary>
+    public bool KeyImported { get; set; }
+}
+
+public sealed class UiSettings
+{
+    public string Theme { get; set; } = "dark";
+
+    public double WindowWidth { get; set; } = 1280;
+
+    public double WindowHeight { get; set; } = 800;
+
+    public double LeftPanelWidth { get; set; } = 300;
+
+    /// <summary>Idle minutes before the app locks and wipes secrets. 0 disables auto-lock.</summary>
+    public int AutoLockMinutes { get; set; } = 15;
+}

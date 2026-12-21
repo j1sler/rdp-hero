@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <ApplicationIcon>Assets/RdpHero.ico</ApplicationIcon>
+    <Version>0.1.0</Version>
+    <Product>RDP Hero</Product>
+    <Company>RDP Hero contributors</Company>
+    <Authors>RDP Hero contributors</Authors>
+    <Copyright>Copyright (c) 2026 RDP Hero contributors</Copyright>
+    <Description>Tabbed RDP, SSH and Serial connection manager with Passbolt support</Description>
+    <SatelliteResourceLanguages>en;de</SatelliteResourceLanguages>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <InternalsVisibleTo Include="RdpHero.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Assets\xterm\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <PackageReference Include="SSH.NET" Version="2026.0.1" />
+    <PackageReference Include="System.IO.Ports" Version="11.0.1" />
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+  </ItemGroup>
+
+</Project>

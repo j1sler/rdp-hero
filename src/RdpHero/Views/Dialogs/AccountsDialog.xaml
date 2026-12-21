@@ -1,0 +1,58 @@
+<Window x:Class="RdpHero.Views.Dialogs.AccountsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Saved accounts"
+        Style="{StaticResource Sheet}" SizeToContent="Height" Width="640"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+    <Grid Margin="22">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock TextWrapping="Wrap" Opacity="0.85" Margin="0,0,0,12"
+                   Text="Accounts store a username and domain only. The password comes from Passbolt when an ID is set; otherwise RDP Hero asks once and keeps it in memory until it locks."/>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="220"/>
+                <ColumnDefinition Width="16"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
+                    <Button Style="{StaticResource Capsule}" x:Name="AddButton" Content="Add" Padding="14,5" Margin="0,0,6,0" Click="Add_Click"/>
+                    <Button Style="{StaticResource Capsule}" x:Name="RemoveButton" Content="Remove" Padding="14,5" Click="Remove_Click"/>
+                </StackPanel>
+                <ListBox x:Name="AccountList" Height="230" Background="#22000000" BorderThickness="1" BorderBrush="#33FFFFFF"
+                         DisplayMemberPath="DisplayName" SelectionChanged="AccountList_SelectionChanged"/>
+            </DockPanel>
+            <StackPanel Grid.Column="2" x:Name="Editor">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,8,0">
+                        <TextBlock Text="Username" Margin="0,0,0,4"/>
+                        <TextBox x:Name="UsernameBox" Padding="6,4" Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="Domain (optional)" Margin="0,0,0,4"/>
+                        <TextBox x:Name="DomainBox" Padding="6,4" Text="{Binding Domain, UpdateSourceTrigger=PropertyChanged, TargetNullValue=''}"/>
+                    </StackPanel>
+                </Grid>
+                <TextBlock Text="Label (optional)" Margin="0,8,0,4"/>
+                <TextBox x:Name="LabelBox" Padding="6,4" Text="{Binding Label, UpdateSourceTrigger=PropertyChanged, TargetNullValue=''}"/>
+                <TextBlock Text="Passbolt resource ID for the password (optional)" Margin="0,8,0,4"/>
+                <TextBox x:Name="PassboltBox" Padding="6,4" Text="{Binding PassboltResourceId, UpdateSourceTrigger=PropertyChanged, TargetNullValue=''}"/>
+                <CheckBox x:Name="DefaultCheck" Margin="0,12,0,0" Content="Default account for Automatic sign-in"
+                          Checked="DefaultCheck_Changed" Unchecked="DefaultCheck_Changed"/>
+            </StackPanel>
+        </Grid>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Style="{StaticResource Capsule}" Content="Done" IsDefault="True" IsCancel="True" Padding="16,6" Click="Done_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

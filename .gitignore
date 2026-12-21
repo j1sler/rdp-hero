@@ -1,0 +1,22 @@
+# .NET build output
+bin/
+obj/
+.vs/
+TestResults/
+*.user
+# runnable prototype build (recreate with dotnet publish)
+/prototype/
+# installer build output (installer/build-installer.ps1)
+/artifacts/
+# local tool state, never publish
+.happier/
+.claude/settings.local.json
+.idea/
+*.log
+# never commit secrets or key exports
+*.pfx
+*.p12
+*.key
+*.asc
+lab-secrets.json
+.env

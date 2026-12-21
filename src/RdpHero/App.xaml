@@ -1,0 +1,83 @@
+<Application x:Class="RdpHero.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ui:ThemesDictionary Theme="Dark"/>
+                <ui:ControlsDictionary/>
+            </ResourceDictionary.MergedDictionaries>
+            <LinearGradientBrush x:Key="GlassEdge" StartPoint="0,0" EndPoint="0.35,1">
+                <GradientStop Color="#66FFFFFF" Offset="0"/>
+                <GradientStop Color="#17D2EBFF" Offset="0.52"/>
+                <GradientStop Color="#32CEE4FF" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="GlassFill" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#51466A89" Offset="0"/>
+                <GradientStop Color="#7C132138" Offset="1"/>
+            </LinearGradientBrush>
+            <Style x:Key="Capsule" TargetType="Button">
+                <Setter Property="Foreground" Value="#F3F8FF"/>
+                <Setter Property="Padding" Value="16,9"/>
+                <Setter Property="Background">
+                    <Setter.Value>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint=".18,1">
+                            <GradientStop Color="#37D8EFFF" Offset="0"/>
+                            <GradientStop Color="#1ED0E3FF" Offset=".48"/>
+                            <GradientStop Color="#17CFDFFF" Offset=".88"/>
+                            <GradientStop Color="#28D1E6FF" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Setter.Value>
+                </Setter>
+                <Setter Property="BorderBrush" Value="{StaticResource GlassEdge}"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Surface" CornerRadius="24" BorderThickness="1"
+                                    Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Surface" Property="Background" Value="#35BBDEFF"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Surface" Property="BorderBrush" Value="#8ADFFF"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Surface" Property="Background" Value="#5563B0E8"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="Surface" Property="Opacity" Value="0.45"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource Capsule}">
+                <Setter Property="Padding" Value="7"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderBrush" Value="Transparent"/>
+            </Style>
+            <Style x:Key="Sheet" TargetType="Window">
+                <Setter Property="Foreground" Value="#F2F7FF"/>
+                <Setter Property="Background">
+                    <Setter.Value>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint=".75,1">
+                            <GradientStop Color="#233951" Offset="0"/>
+                            <GradientStop Color="#131E31" Offset=".54"/>
+                            <GradientStop Color="#131A2B" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Setter.Value>
+                </Setter>
+                <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+                <Setter Property="FontSize" Value="13"/>
+            </Style>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

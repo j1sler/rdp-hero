@@ -1,0 +1,50 @@
+# Passbolt CE for the RDP Hero lab, based on passbolt/passbolt_docker docker-compose-ce.yaml.
+# Start/stop with lab\start-lab.ps1 / lab\stop-lab.ps1 only; nothing restarts on its own.
+# https://passbolt.lab.local:8443 (hosts entry and trusted lab CA come from lab\setup-lab.ps1).
+name: rdphero-lab-passbolt
+
+services:
+  db:
+    image: mariadb:10.11
+    restart: "no"
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "true"
+      MYSQL_DATABASE: "passbolt"
+      MYSQL_USER: "passbolt"
+      MYSQL_PASSWORD: "${PASSBOLT_DB_PASSWORD:?run lab/prepare-lab.ps1 first}"
+    volumes:
+      - database_volume:/var/lib/mysql
+
+  passbolt:
+    image: passbolt/passbolt:5.18.0-3-ce
+    restart: "no"
+    depends_on:
+      - db
+    environment:
+      APP_FULL_BASE_URL: https://passbolt.lab.local:8443
+      DATASOURCES_DEFAULT_HOST: "db"
+      DATASOURCES_DEFAULT_USERNAME: "passbolt"
+      DATASOURCES_DEFAULT_PASSWORD: "${PASSBOLT_DB_PASSWORD}"
+      DATASOURCES_DEFAULT_DATABASE: "passbolt"
+      PASSBOLT_PLUGINS_JWT_AUTHENTICATION_ENABLED: "true"
+    volumes:
+      - gpg_volume:/etc/passbolt/gpg
+      - jwt_volume:/etc/passbolt/jwt
+      - ${LAB_CERT_DIR:?run lab/prepare-lab.ps1 first}/passbolt-fullchain.crt:/etc/ssl/certs/certificate.crt:ro
+      - ${LAB_CERT_DIR}/passbolt.key:/etc/ssl/certs/certificate.key:ro
+    command:
+      [
+        "/usr/bin/wait-for.sh",
+        "-t",
+        "0",
+        "db:3306",
+        "--",
+        "/docker-entrypoint.sh",
+      ]
+    ports:
+      - "127.0.0.1:8443:443"
+
+volumes:
+  database_volume:
+  gpg_volume:
+  jwt_volume:

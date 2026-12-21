@@ -1,0 +1,170 @@
+<Window x:Class="RdpHero.Views.Dialogs.ConnectionEditDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Edit connection"
+        Style="{StaticResource Sheet}" SizeToContent="Height" Width="510"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        MinWidth="460">
+    <Grid Margin="22" MinWidth="440">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Name (all types) -->
+        <StackPanel Grid.Row="0">
+            <TextBlock Text="Name" Margin="0,0,0,4"/>
+            <TextBox x:Name="NameBox" Padding="6,4" FontSize="14"/>
+
+            <!-- New RDP/SSH connections: servers found in Passbolt, filtered by Name and Host -->
+            <Border x:Name="SuggestPanel" Visibility="Collapsed" Margin="0,10,0,0" Padding="10,8" CornerRadius="10"
+                    Background="#22000000" BorderBrush="#33FFFFFF" BorderThickness="1">
+                <StackPanel>
+                    <DockPanel>
+                        <Button x:Name="SuggestUnlockButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}"
+                                Content="Unlock Passbolt to show servers" Click="SuggestUnlock_Click" Visibility="Collapsed"/>
+                        <TextBlock Text="Servers in Passbolt" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock x:Name="SuggestHint" FontSize="12" Opacity="0.7" TextWrapping="Wrap" Margin="0,2,0,4"/>
+                    <ListBox x:Name="SuggestList" MaxHeight="150" Background="Transparent" BorderThickness="0"
+                             SelectionChanged="SuggestList_SelectionChanged" Visibility="Collapsed">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="2,3">
+                                    <TextBlock Text="{Binding Display}" Foreground="#EDF6FF"/>
+                                    <TextBlock Text="{Binding Detail}" FontSize="11" Opacity="0.65" Foreground="#EDF6FF"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <!-- RDP fields -->
+        <StackPanel x:Name="RdpPanel" Grid.Row="1" Margin="0,12,0,0" Visibility="Collapsed">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="110"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                    <TextBlock Text="Host" Margin="0,0,0,4"/>
+                    <TextBox x:Name="RdpHostBox" Padding="6,4"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="Port" Margin="0,0,0,4"/>
+                    <TextBox x:Name="RdpPortBox" Padding="6,4"/>
+                </StackPanel>
+            </Grid>
+            <TextBlock Text="Sign in as" Margin="0,10,0,4"/>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource Capsule}" Content="Accounts…" Padding="12,4" Margin="8,0,0,0"
+                        Click="ManageAccounts_Click" ToolTip="Add or edit saved accounts"/>
+                <ComboBox x:Name="RdpSignInBox" Padding="6,4" DisplayMemberPath="Text" SelectionChanged="RdpSignIn_Changed"/>
+            </DockPanel>
+            <TextBlock x:Name="RdpSignInHint" Margin="0,5,0,0" FontSize="12" Opacity="0.65" TextWrapping="Wrap"/>
+            <Button x:Name="RdpFindButton" Style="{StaticResource IconButton}" HorizontalAlignment="Left" Margin="0,4,0,0"
+                    Content="Find in Passbolt…" Click="FindPassbolt_Click"
+                    ToolTip="Show the Passbolt entries that match this host and optionally pin one"/>
+            <StackPanel x:Name="RdpPassboltPanel">
+                <TextBlock Text="Passbolt resource ID" Margin="0,8,0,4"/>
+                <TextBox x:Name="RdpPassboltBox" Padding="6,4"/>
+            </StackPanel>
+            <Grid x:Name="RdpUserPanel" Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel x:Name="RdpUsernameColumn" Grid.Column="0" Margin="0,0,8,0">
+                    <TextBlock x:Name="RdpUsernameLabel" Text="Username (optional)" Margin="0,0,0,4"/>
+                    <TextBox x:Name="RdpUsernameBox" Padding="6,4"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1">
+                    <TextBlock x:Name="RdpDomainLabel" Text="Domain (optional)" Margin="0,0,0,4"/>
+                    <TextBox x:Name="RdpDomainBox" Padding="6,4"/>
+                </StackPanel>
+            </Grid>
+            <TextBlock Text="Redirection and display" Margin="0,12,0,4"/>
+            <UniformGrid Columns="2">
+                <CheckBox x:Name="RdpClipboardCheck" Content="Clipboard" Margin="0,0,16,6"/>
+                <CheckBox x:Name="RdpPrintersCheck" Content="Printers" Margin="0,0,16,6"/>
+                <CheckBox x:Name="RdpDrivesCheck" Content="Drives" Margin="0,0,16,6"/>
+                <CheckBox x:Name="RdpMultiMonitorCheck" Content="All monitors" Margin="0,0,16,6"/>
+            </UniformGrid>
+        </StackPanel>
+
+        <!-- SSH fields -->
+        <StackPanel x:Name="SshPanel" Grid.Row="1" Margin="0,12,0,0" Visibility="Collapsed">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="110"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                    <TextBlock Text="Host" Margin="0,0,0,4"/>
+                    <TextBox x:Name="SshHostBox" Padding="6,4"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="Port" Margin="0,0,0,4"/>
+                    <TextBox x:Name="SshPortBox" Padding="6,4"/>
+                </StackPanel>
+            </Grid>
+            <TextBlock Text="Passbolt resource ID (optional)" Margin="0,8,0,4"/>
+            <TextBox x:Name="SshPassboltBox" Padding="6,4"/>
+            <TextBlock Margin="0,5,0,0" FontSize="12" Opacity="0.65" TextWrapping="Wrap"
+                       Text="Leave empty to use the Passbolt entry whose URL or name matches the host, or to type a username and password when connecting."/>
+        </StackPanel>
+
+        <!-- Serial fields -->
+        <StackPanel x:Name="SerialPanel" Grid.Row="1" Margin="0,12,0,0" Visibility="Collapsed">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="120"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                    <TextBlock Text="Port" Margin="0,0,0,4"/>
+                    <ComboBox x:Name="SerialPortBox" IsEditable="True" Padding="6,4"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="Baud" Margin="0,0,0,4"/>
+                    <ComboBox x:Name="SerialBaudBox" IsEditable="True" Padding="6,4"/>
+                </StackPanel>
+            </Grid>
+            <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                    <TextBlock Text="Parity" Margin="0,0,0,4"/>
+                    <ComboBox x:Name="SerialParityBox" Padding="6,4"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Data bits" Margin="0,0,0,4"/>
+                    <ComboBox x:Name="SerialDataBitsBox" Padding="6,4"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Margin="0,0,8,0">
+                    <TextBlock Text="Stop bits" Margin="0,0,0,4"/>
+                    <ComboBox x:Name="SerialStopBitsBox" Padding="6,4"/>
+                </StackPanel>
+                <StackPanel Grid.Column="3">
+                    <TextBlock Text="Handshake" Margin="0,0,0,4"/>
+                    <ComboBox x:Name="SerialHandshakeBox" Padding="6,4"/>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Style="{StaticResource Capsule}" x:Name="OkButton" Content="Save" Background="#4052ACFF" IsDefault="True" Padding="16,6" Margin="0,0,8,0" Click="OkButton_Click"/>
+            <Button Style="{StaticResource Capsule}" Content="Cancel" IsCancel="True" Padding="16,6" Click="CancelButton_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

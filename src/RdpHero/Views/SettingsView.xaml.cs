@@ -10,10 +10,10 @@ public partial class SettingsView : UserControl, ISessionView
 {
     private readonly SettingsViewModel _viewModel;
 
-    public SettingsView(AppServices services)
+    public SettingsView(AppServices services, ICommand? import = null, ICommand? export = null)
     {
         InitializeComponent();
-        DataContext = _viewModel = new SettingsViewModel(services);
+        DataContext = _viewModel = new SettingsViewModel(services) { ImportCommand = import, ExportCommand = export };
         Loaded += (_, _) => _viewModel.Refresh();
         // In the window these keys open, delete and rename the connection selected in the tree.
         KeyDown += (_, e) => e.Handled |= e.Key is Key.Enter or Key.Delete or Key.F2;

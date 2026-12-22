@@ -36,6 +36,12 @@ public sealed class AppConfig
     /// </summary>
     public List<string> DefaultAccountServers { get; set; } = new();
 
+    /// <summary>
+    /// RDP servers ("host:port") the user signs in to although Windows cannot verify their certificate, with the
+    /// SHA-256 fingerprint of the certificate they accepted.
+    /// </summary>
+    public Dictionary<string, string> AcceptedRdpCertificates { get; set; } = new();
+
     public CredentialAccount? FindAccount(Guid? id) =>
         id == null ? null : Accounts.FirstOrDefault(account => account.Id == id);
 }

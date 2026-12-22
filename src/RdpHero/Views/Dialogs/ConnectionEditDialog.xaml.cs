@@ -175,6 +175,7 @@ public partial class ConnectionEditDialog : Window
                 SshHostBox.Text = s.Host;
                 SshPortBox.Text = s.Port.ToString();
                 SshPassboltBox.Text = s.Verified ? "" : s.ResourceId;
+                SshAskCheck.IsChecked = false;
             }
         }
         finally { _applyingSuggestion = false; }
@@ -374,6 +375,8 @@ public partial class ConnectionEditDialog : Window
     {
         SshHostBox.Text = ssh.Host;
         SshPortBox.Text = ssh.Port.ToString();
+        SshUsernameBox.Text = ssh.Username ?? "";
+        SshAskCheck.IsChecked = ssh.AskForCredentials;
         SshPassboltBox.Text = ssh.PassboltResourceId ?? "";
     }
 
@@ -395,6 +398,8 @@ public partial class ConnectionEditDialog : Window
         if (!ValidateResource(SshPassboltBox, required: false)) return false;
         ssh.Host = host;
         ssh.Port = port;
+        ssh.Username = EmptyToNull(SshUsernameBox.Text);
+        ssh.AskForCredentials = SshAskCheck.IsChecked == true;
         ssh.PassboltResourceId = EmptyToNull(SshPassboltBox.Text);
         return true;
     }

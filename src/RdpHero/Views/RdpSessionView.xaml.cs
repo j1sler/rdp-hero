@@ -94,6 +94,14 @@ public partial class RdpSessionView : UserControl, ISessionView
         });
         try
         {
+            Status = $"Checking the certificate of {profile.Host}...";
+            if (!await _services.RdpTrust.AllowAsync(profile, ct))
+            {
+                Status = ct.IsCancellationRequested ? LockedStatus : "Not connected: the server's certificate was not accepted";
+                return;
+            }
+
+            ct.ThrowIfCancellationRequested();
             bool windowsAuth = profile.RemoteCredentialGuard || profile.RestrictedAdmin;
             if (!windowsAuth)
             {
@@ -155,6 +163,11 @@ public partial class RdpSessionView : UserControl, ISessionView
         catch (Exception) when (ct.IsCancellationRequested)
         {
             if (!_closed.IsCancellationRequested) Status = LockedStatus;
+        }
+        catch (RdpServerException ex)
+        {
+            _services.Log.Error($"{LogService.Tag(profile)}: server check failed", ex);
+            Status = ex.Message;
         }
         catch (Exception ex)
         {

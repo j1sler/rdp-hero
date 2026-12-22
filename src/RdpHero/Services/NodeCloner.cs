@@ -36,6 +36,8 @@ public static class NodeCloner
                 t.Name = s.Name;
                 t.Host = s.Host;
                 t.Port = s.Port;
+                t.Username = s.Username;
+                t.AskForCredentials = s.AskForCredentials;
                 t.PassboltResourceId = s.PassboltResourceId;
                 break;
             case (SerialConnection s, SerialConnection t):
@@ -110,6 +112,8 @@ public static class NodeCloner
         Name = ssh.Name,
         Host = ssh.Host,
         Port = ssh.Port,
+        Username = ssh.Username,
+        AskForCredentials = ssh.AskForCredentials,
         PassboltResourceId = ssh.PassboltResourceId,
     };
 

@@ -26,6 +26,7 @@ public sealed class ConfigService
         {
             WriteIndented = true,
             PropertyNameCaseInsensitive = true,
+            MaxDepth = 256, // two levels per folder: see ConnectionTree.MaxDepth
             Converters = { new JsonStringEnumConverter() },
         };
         return options;

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0 (prototype) - 2026-12-22
+
+- RDP servers are checked before anything about you is sent: RDP Hero verifies the certificate on a connection of its
+  own. If Windows cannot verify it, RDP Hero explains why and asks, once per server and certificate. Servers without
+  Network Level Authentication and without a verified certificate are refused, and so are revoked certificates.
+- Import assistant for mRemoteNG, Remote Desktop Connection Manager, MobaXterm, PuTTY, .rdp files and RDP Hero exports,
+  with a preview. Passwords are never imported. Connections from someone else's list always ask for the sign-in and
+  share nothing.
+- Export of all connections to a file, without passwords.
+- SSH connections can have a username, and can ask for the sign-in every time instead of looking in Passbolt.
+- Prompts for a single connection show the server's address, not only the connection's name.
+
 ## 0.1.5 (prototype) - 2026-12-22
 
 - Settings tab (gear button or Ctrl+,). It replaces the idle-minutes button in the sidebar.

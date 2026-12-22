@@ -4,10 +4,14 @@ A modern, tabbed connection manager for **RDP, SSH and Serial** on Windows, with
 [Passbolt](https://www.passbolt.com/) password manager support. It is meant as a fresh alternative to tools
 like mRemoteNG, with a strict "no secret on disk" design.
 
-> **Status: early prototype (0.1.5).** It works, but has had little live testing. Read the
+> **Status: early prototype (0.2.0).** It works, but has had little live testing. Read the
 > [disclaimer](#disclaimer) before using it with real credentials.
 
 ![RDP Hero with a connection tree on the left and the offline terminal preview in a tab](docs/images/screenshot.png)
+
+| Settings | Import assistant |
+|---|---|
+| ![Settings page with security and Passbolt options](docs/images/settings.png) | ![Import assistant with a preview of an mRemoteNG list](docs/images/import.png) |
 
 ## Features
 
@@ -21,6 +25,8 @@ like mRemoteNG, with a strict "no secret on disk" design.
   optional Passbolt id, never a password.
 - **Auto-lock**: idle timeout, Windows lock and exit lock the vault and clear RDP Hero's own secret buffers
   (see [SECURITY.md](SECURITY.md) for the limits).
+- **Import and export**: brings over connections from mRemoteNG, Remote Desktop Connection Manager, MobaXterm, PuTTY and
+  `.rdp` files, and exports your list as a backup or for another PC. Passwords are never included.
 - **RDP clipboard sharing is off by default**; turn it on per connection.
 - **Settings** (gear button or **Ctrl+,**): auto-lock, defaults for new RDP connections, terminal font and clipboard
   behaviour, trusted SSH servers and the Passbolt setup.

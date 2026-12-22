@@ -75,7 +75,7 @@ public sealed class LoginService
                     "The saved account for this connection was removed. Edit the connection to pick another one.");
                 return await FromAccount(account, status, ct);
             case RdpSignIn.Ask:
-                return Prompt(connection.Name, connection.Username, connection.Domain);
+                return Prompt(Describe(connection.Name, connection.Host, connection.Port), connection.Username, connection.Domain);
             case RdpSignIn.Automatic:
                 var outcome = await FindMatchAsync(connection.Id, "rdp", connection.Host, connection.Port, connection.Name, status, ct);
                 if (outcome.Cancelled) return null;
@@ -89,7 +89,7 @@ public sealed class LoginService
                     if (_cache.Generation != generation) return null;
                     if (allowed) return await FromAccount(fallback, status, ct);
                 }
-                return Prompt(connection.Name, connection.Username, connection.Domain);
+                return Prompt(Describe(connection.Name, connection.Host, connection.Port), connection.Username, connection.Domain);
             default:
                 throw new InvalidOperationException("Windows authentication does not use a password.");
         }
@@ -144,6 +144,8 @@ public sealed class LoginService
                 if (now.SignIn == RdpSignIn.Account && was.AccountId == now.AccountId)
                     return $"the saved account {config.FindAccount(now.AccountId)?.LoginName}".TrimEnd();
                 return null;
+            case (SshConnection, SshConnection { AskForCredentials: true }):
+                return null;
             case (SshConnection was, SshConnection now) when Moved(was.Host, was.Port, now.Host, now.Port) &&
                                                             SameEntry(was.PassboltResourceId, now.PassboltResourceId):
                 return "the pinned Passbolt entry";
@@ -166,15 +168,17 @@ public sealed class LoginService
     private async Task<SignInResult?> ResolveSshAsync(SshConnection connection, Action<string> status, CancellationToken ct)
     {
         SignInResult? result;
-        if (Guid.TryParse(connection.PassboltResourceId, out _))
-            result = await FromPassbolt(connection.PassboltResourceId!, null, null, "Passbolt", status, ct);
+        if (connection.AskForCredentials)
+            result = Prompt(Describe(connection.Name, connection.Host, connection.Port), connection.Username, null, allowDomain: false);
+        else if (Guid.TryParse(connection.PassboltResourceId, out _))
+            result = await FromPassbolt(connection.PassboltResourceId!, NullIfEmpty(connection.Username), null, "Passbolt", status, ct);
         else
         {
             var outcome = await FindMatchAsync(connection.Id, "ssh", connection.Host, connection.Port, connection.Name, status, ct);
             if (outcome.Cancelled) return null;
             result = outcome.Match is { } match
-                ? await FromPassbolt(match.ResourceId, NullIfEmpty(match.Username), null, $"Passbolt: {match.Name}", status, ct)
-                : Prompt(connection.Name, null, null, allowDomain: false);
+                ? await FromPassbolt(match.ResourceId, NullIfEmpty(connection.Username) ?? NullIfEmpty(match.Username), null, $"Passbolt: {match.Name}", status, ct)
+                : Prompt(Describe(connection.Name, connection.Host, connection.Port), connection.Username, null, allowDomain: false);
         }
         return result;
     }
@@ -212,7 +216,7 @@ public sealed class LoginService
             return new MatchOutcome(known, false);
         string message = best.Count == 1
             ? $"The closest Passbolt entry for {target} is not a sure match. Use it only if it is the right account."
-            : $"Several Passbolt entries match {target}. Pick the one to use until RDP Hero locks.";
+            : $"Several Passbolt entries match {target}. Pick the one to use until RDP Hero locks. Its password is sent to that server.";
         int generation = _cache.Generation;
         var picked = _dialogs.PickPassboltEntry($"Sign in to {name ?? host}", message, search.Matches, out bool cancelled);
         if (cancelled || _cache.Generation != generation) return MatchOutcome.Cancel; // a lock while it was open stops too
@@ -252,6 +256,10 @@ public sealed class LoginService
         _cache.SetPassword(account.Id, typed.Password);
         return new SignInResult(account.Username, account.Domain, typed.Password, account.DisplayName, account.Id);
     }
+
+    // The name alone can say anything, above all in an imported list: always show where the password goes.
+    private static string Describe(string name, string host, int port) =>
+        string.Equals(name, host, StringComparison.OrdinalIgnoreCase) ? $"{host}:{port}" : $"{name} ({host}:{port})";
 
     private SignInResult? Prompt(string target, string? username, string? domain, bool allowDomain = true)
     {

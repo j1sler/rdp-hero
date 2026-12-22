@@ -43,6 +43,12 @@ public interface IDialogService
     Passbolt.PassboltMatch? PickPassboltEntry(string title, string message, IReadOnlyList<Passbolt.PassboltMatch> matches,
         out bool cancelled);
 
+    /// <summary>Save-file picker. Returns the chosen path, or null when cancelled.</summary>
+    string? PickSaveFile(string title, string filter, string fileName);
+
+    /// <summary>The import assistant. Returns what the user chose, or null when cancelled; changes nothing itself.</summary>
+    ViewModels.ImportChoice? ImportConnections(AppConfig config);
+
     /// <summary>Opens the saved-accounts editor. Changes apply to <paramref name="config"/> directly.</summary>
     void ManageAccounts(AppConfig config);
 }
@@ -67,6 +73,7 @@ public sealed class AppServices
         Passbolt = new PassboltSession(config, log, KeyStore, dialogs);
         Bootstrap = new PassboltBootstrap(config, Passbolt, log, dialogs, SaveConfig, KeyStore);
         Login = new LoginService(config, Passbolt, Bootstrap, dialogs, Credentials, SaveConfig);
+        RdpTrust = new RdpTrustService(config, dialogs, SaveConfig);
         Credentials.Watch(config.Accounts);
     }
 
@@ -94,6 +101,9 @@ public sealed class AppServices
 
     /// <summary>Resolves a connection's sign-in (Passbolt, saved account or prompt).</summary>
     public LoginService Login { get; }
+
+    /// <summary>Checks an RDP server's certificate before anything about the user is sent.</summary>
+    public RdpTrustService RdpTrust { get; }
 
     /// <summary>
     /// True while any secret is held: an unlocked Passbolt session, typed passwords or a sign-in under way.

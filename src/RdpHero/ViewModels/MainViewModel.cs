@@ -1,10 +1,12 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RdpHero.Models;
 using RdpHero.Services;
+using RdpHero.Services.Import;
 using RdpHero.Views;
 
 namespace RdpHero.ViewModels;
@@ -61,10 +63,60 @@ public sealed partial class MainViewModel : ObservableObject
         var tab = Tabs.FirstOrDefault(item => item.Content is SettingsView);
         if (tab == null)
         {
-            tab = new TabItemViewModel(new FolderNode("Settings")) { Content = new SettingsView(_services) };
+            tab = new TabItemViewModel(new FolderNode("Settings")) { Content = new SettingsView(_services, ImportCommand, ExportCommand) };
             Tabs.Add(tab);
         }
         SelectedTab = tab;
+    }
+
+    [RelayCommand]
+    private void Import()
+    {
+        if (_services.Dialogs.ImportConnections(Config) is not { } choice) return;
+        var folder = ConnectionImporter.Add(Config, choice.Source, choice.Nodes, choice.OwnList);
+        _expansion.SetExpanded(folder.Id, true);
+        SearchQuery = "";
+        RebuildTree();
+        SaveConfig();
+        int count = ConnectionExport.Flatten(folder.Children).Count();
+        _services.Log.Info($"Imported {count} connections from {choice.Source.Name}.");
+    }
+
+    [RelayCommand]
+    private void Export()
+    {
+        if (!ConnectionExport.Flatten(Config.Connections).Any())
+        {
+            _services.Dialogs.Notice("Export connections", "There are no connections to export yet.");
+            return;
+        }
+        string? path = _services.Dialogs.PickSaveFile("Export connections", "RDP Hero connections (*.json)|*.json",
+            $"rdp-hero-connections-{DateTime.Now:yyyy-MM-dd}.json");
+        if (path == null) return;
+        // Overwriting config.json or known_hosts.json with an export would lose the settings in them.
+        if (string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), Path.GetFullPath(_services.ConfigService.ConfigDirectory).TrimEnd('\\'),
+            StringComparison.OrdinalIgnoreCase))
+        {
+            _services.Dialogs.Notice("Export connections", "Choose another folder. This one holds RDP Hero's own settings.");
+            return;
+        }
+        try
+        {
+            if (!ConnectionExport.MayReplace(path))
+            {
+                _services.Dialogs.Notice("Export connections", "That file is not an earlier export of RDP Hero, so it was left alone. Choose another name.");
+                return;
+            }
+            ConnectionExport.Write(Config, path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _services.Log.Error("Export failed", ex);
+            _services.Dialogs.Notice("Export connections", "The file could not be written. " + ex.Message);
+            return;
+        }
+        _services.Dialogs.Notice("Export connections", "Exported. The file contains hostnames, usernames and Passbolt entry IDs, but no passwords. " +
+            "Share it only with people who may know them.");
     }
 
     /// <summary>Called when the window is minimized.</summary>
@@ -271,9 +323,17 @@ public sealed partial class MainViewModel : ObservableObject
         return null;
     }
 
+    private bool Fits(FolderNode? destination, ConnectionNode node)
+    {
+        if (ConnectionTree.Fits(Config.Connections, destination, node)) return true;
+        _services.Dialogs.Notice("Too many folders", $"Folders can be nested {ConnectionTree.MaxDepth} levels deep.");
+        return false;
+    }
+
     private void AddToTarget(ConnectionNode node)
     {
         var target = GetTargetFolder();
+        if (!Fits(target, node)) return;
         if (target != null)
         {
             target.Children.Add(node);
@@ -478,6 +538,8 @@ public sealed partial class MainViewModel : ObservableObject
         {
             return false;
         }
+
+        if (!Fits(destination, node)) return false;
 
         if (!RemoveNode(_services.Config.Connections, node))
         {

@@ -212,6 +212,8 @@ public sealed class SshConnection : CredentialConnection
 {
     private string _host = "";
     private int _port = 22;
+    private bool _askForCredentials;
+    private string? _username;
 
     public string Host
     {
@@ -223,6 +225,22 @@ public sealed class SshConnection : CredentialConnection
     {
         get => _port;
         set => SetProperty(ref _port, value);
+    }
+
+    /// <summary>Always ask for username and password; never look in Passbolt.</summary>
+    public bool AskForCredentials
+    {
+        get => _askForCredentials;
+        set => SetProperty(ref _askForCredentials, value);
+    }
+
+    /// <summary>
+    /// Optional. Fills in the sign-in prompt and replaces the username of a Passbolt entry.
+    /// </summary>
+    public string? Username
+    {
+        get => _username;
+        set => SetProperty(ref _username, value);
     }
 
     public override string KindLabel => "SSH";

@@ -1,0 +1,98 @@
+<Window x:Class="RdpHero.Views.Dialogs.ImportDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        xmlns:vm="clr-namespace:RdpHero.ViewModels"
+        xmlns:views="clr-namespace:RdpHero.Views"
+        Title="Import connections"
+        Style="{StaticResource Sheet}" SizeToContent="Height" Width="620"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible"/>
+        <views:NodeIconConverter x:Key="NodeIcon"/>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="#B4C7DD"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+    </Window.Resources>
+    <StackPanel Margin="22" IsEnabled="{Binding CanChoose}">
+        <StackPanel Visibility="{Binding HasDetected, Converter={StaticResource Visible}}">
+            <TextBlock Text="Found on this PC" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <ItemsControl ItemsSource="{Binding Detected}" Focusable="False" Margin="0,0,0,8">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Style="{StaticResource Capsule}" Content="{Binding Name}" Padding="16,7" Margin="0,0,8,8" Click="Detected_Click"/>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+        <TextBlock Text="From a file" FontWeight="SemiBold" Margin="0,0,0,2"/>
+        <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8"
+                   Text="mRemoteNG, Remote Desktop Connection Manager, MobaXterm, .rdp files or an RDP Hero export."/>
+        <Button x:Name="FileButton" Style="{StaticResource Capsule}" Content="Choose file…" Padding="16,7" HorizontalAlignment="Left" Click="File_Click"/>
+
+        <TextBlock x:Name="ErrorText" Text="{Binding Error}" TextWrapping="Wrap" Foreground="#FFC9A8" Margin="0,14,0,0">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Error}" Value="">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
+        <StackPanel Visibility="{Binding HasSource, Converter={StaticResource Visible}}" Margin="0,18,0,0">
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <TreeView x:Name="Preview" ItemsSource="{Binding Items}" Height="270" Background="#22000000" BorderBrush="#33FFFFFF" BorderThickness="1"
+                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                <TreeView.ItemContainerStyle>
+                    <Style TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}">
+                        <Setter Property="IsExpanded" Value="True"/>
+                        <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                    </Style>
+                </TreeView.ItemContainerStyle>
+                <TreeView.ItemTemplate>
+                    <HierarchicalDataTemplate DataType="{x:Type vm:ImportItem}" ItemsSource="{Binding Children}">
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox IsChecked="{Binding IsChecked}" MinWidth="0" Padding="0" Margin="0,0,8,0" VerticalAlignment="Center"
+                                      AutomationProperties.Name="{Binding Name}"/>
+                            <ui:SymbolIcon Symbol="{Binding Node, Converter={StaticResource NodeIcon}}" Foreground="#B4DBFF" FontSize="15"
+                                           Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding Name}" Foreground="#EDF6FF" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding Detail}" Style="{StaticResource Hint}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </HierarchicalDataTemplate>
+                </TreeView.ItemTemplate>
+            </TreeView>
+            <TextBlock Text="{Binding Notes}" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+            <CheckBox IsChecked="{Binding OwnList}" Margin="0,14,0,0" Content="This is my own list"/>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,0"
+                       Text="Usernames become saved accounts, and Passbolt links, Windows sign-in and shared drives, printers and clipboard are kept. Leave this off for a list from someone else: every connection then asks for its sign-in and shares nothing."/>
+            <TextBlock Text="{Binding ReuseNote}" TextWrapping="Wrap" Foreground="#FFC9A8" FontSize="12" Margin="0,6,0,0">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ReuseNote}" Value="">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+            <Button x:Name="ImportButton" Style="{StaticResource Capsule}" Content="{Binding ImportText}" IsEnabled="{Binding CanImport}" Padding="16,6"
+                    Margin="0,0,8,0" Click="Import_Click"/>
+            <Button Style="{StaticResource Capsule}" Content="Cancel" IsCancel="True" Padding="16,6"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

@@ -109,6 +109,16 @@ internal sealed class FakeDialogService : IDialogService
         return PickIndex is { } index ? matches[index] : null;
     }
 
+    /// <summary>Path returned by <see cref="PickSaveFile"/>; null simulates cancel.</summary>
+    public string? SaveFilePath { get; set; }
+
+    public string? PickSaveFile(string title, string filter, string fileName) => SaveFilePath;
+
+    /// <summary>Stands in for the user at the import assistant.</summary>
+    public Func<AppConfig, RdpHero.ViewModels.ImportChoice?>? OnImport { get; set; }
+
+    public RdpHero.ViewModels.ImportChoice? ImportConnections(AppConfig config) => OnImport?.Invoke(config);
+
     public int ManageAccountsCount { get; private set; }
 
     public void ManageAccounts(AppConfig config) => ManageAccountsCount++;

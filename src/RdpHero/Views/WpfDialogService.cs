@@ -51,5 +51,13 @@ public sealed class WpfDialogService : IDialogService
         return dialog.ShowDialog(CurrentOwner) == true ? dialog.FileName : null;
     }
 
+    public string? PickSaveFile(string title, string filter, string fileName)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog { Title = title, Filter = filter, FileName = fileName, OverwritePrompt = true };
+        return dialog.ShowDialog(CurrentOwner) == true ? dialog.FileName : null;
+    }
+
+    public ViewModels.ImportChoice? ImportConnections(AppConfig config) => ImportDialog.Show(CurrentOwner, config);
+
     private Window CurrentOwner => _owner ?? new Window { WindowStartupLocation = WindowStartupLocation.CenterScreen };
 }

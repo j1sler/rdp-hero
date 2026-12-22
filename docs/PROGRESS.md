@@ -78,7 +78,7 @@ The Windows prototype uses .NET 10, WPF-UI and a dark glass-inspired layout.
 
 The Release tests cover sign-in modes, account caching and wiping, Passbolt host matching (plain, personal and shared-key metadata), moving the live RDP control into the full-screen window and back, configuration and tree behavior, SSH trust and closed-port failure, generated OpenPGP keys, real Windows DPAPI, mocked HTTPS responses, key substitution, token rotation, lock cancellation and log scans. STA tests load the installed RDP control and configure each mode without connecting. They also exercise the WPF shell, dialogs, tab commands and actual WebView2 preview. Run the tests in a Windows desktop session where WebView2 can launch its renderer.
 
-SSH sign-in and lock handling were checked against the lab SSH target. Live Passbolt, RDP and physical serial hardware remain unverified. Multi-monitor layout, remote keyboard capture and DPI behavior need live checks. Use test resources first. Managed strings, third-party library buffers and native controls can keep copies beyond the lifetime of an application-owned buffer. Crash-dump exclusion has not been verified. Avoid production secrets until those requirements have been validated.
+SSH sign-in and lock handling were checked against the lab SSH target. A full RDP sign-in was checked against the lab's Windows Server 2025. Live Passbolt and physical serial hardware remain unverified. Multi-monitor layout, remote keyboard capture and DPI behavior need live checks. Use test resources first. Managed strings, third-party library buffers and native controls can keep copies beyond the lifetime of an application-owned buffer. Crash-dump exclusion has not been verified. Avoid production secrets until those requirements have been validated.
 
 ## Architecture
 
@@ -94,6 +94,8 @@ src\RdpHero\
     ConfigService.cs       %APPDATA%\RdpHero\config.json, atomic save, corrupt-file backup, injectable dir for tests
     LogService.cs          %APPDATA%\RdpHero\logs\rdphero-yyyyMMdd.log, never throws
     SecretValue.cs         in-memory secret, ToString redacted, Dispose zeroes bytes
+    RdpServerCheck.cs      certificate check before an RDP sign-in, and the per-certificate question
+    Import\                readers for other connection managers, own export format, rules for foreign lists
     AppServices.cs         IDialogService + service container
     NodeCloner.cs          Clone (duplicate) + CopyValues (edit dialog keeps same instance → open tabs stay in sync)
     Ssh\
@@ -171,7 +173,7 @@ tests\RdpHero.Tests\       unit tests and Windows integration checks
 
 ### RDP control
 - Without NLA (classic RDP security or TLS only) mstscax shows a modal refusal and sends nothing. With NLA it sends
-  the NTLM response before it checks the certificate.
+  the NTLM response before it checks the certificate. `RdpServerCheck` therefore probes the certificate first.
 - .NET's `dynamic` COM binder caches type information from the first STA thread that uses the control. When that
   thread ends, later use fails with `InvalidComObjectException`. The app has one UI thread; tests share one through
   `WindowsDesktop.OnControlThread`.
@@ -252,3 +254,12 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
 - **Evidence:** 131 tests pass, 10 of them new. They cover live font changes and real pastes through WebView2. The lab SSH test checks the connected state behind the close question.
 - **Unverified:** The close question with a live RDP session and with serial hardware.
 - **Next:** Server certificate check before NLA starts.
+
+### 2026-12-22: certificate check, import and export
+
+- **Status:** Done, released in 0.2.0.
+- **Change:** RDP Hero verifies an RDP server's certificate before it signs in. Import assistant for mRemoteNG, RDCMan, MobaXterm, PuTTY, .rdp files and its own export format. Export of all connections. Optional username for SSH.
+- **Review:** An external review found gaps in how imports from someone else were isolated, in chain and revocation checks and in file limits. All findings are fixed and have tests.
+- **Evidence:** 172 tests pass, and three more against the lab. The certificate check and a complete RDP sign-in passed against the lab's Windows Server 2025, including the lock and close behaviour. The importer also read mRemoteNG's own sample files (not in this repository because of their license) and a real MobaXterm list.
+- **Unverified:** Certificates from a domain CA with the Remote Desktop template and Kerberos with self-signed certificates on a domain PC. MobaXterm RDP sessions follow published notes, not a real file.
+- **Next:** Code signing, live Passbolt checks.

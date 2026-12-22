@@ -132,6 +132,12 @@ public sealed class RdpEnforcementTests
         Assert.True(seen.BytesAfterNegotiation == 0, "sign-in data was sent: " + summary);
     }
 
+    private sealed class VerifiedServer : RdpServerCheck
+    {
+        public override Task<RdpServerIdentity> ProbeAsync(string host, int port, CancellationToken ct) =>
+            Task.FromResult(new RdpServerIdentity("", host, DateTime.MaxValue, null, true));
+    }
+
     /// <summary>The whole tab: a lock while the server is still answering ends the attempt.</summary>
     [Fact]
     public async Task LockEndsAConnectionThatHasNotSignedIn()
@@ -146,6 +152,7 @@ public sealed class RdpEnforcementTests
             {
                 var services = new AppServices(new AppConfig(), new ConfigService(dir.FullName), new LogService(dir.FullName),
                     new FakeDialogService { CredentialPassword = "pw", CredentialUsername = "probe-user" });
+                services.RdpTrust.Check = new VerifiedServer();
                 var view = new RdpHero.Views.RdpSessionView(
                     new RdpConnection { Host = "127.0.0.1", Port = ((IPEndPoint)listener.LocalEndpoint).Port }, services);
                 var window = new Window { Content = view, ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };

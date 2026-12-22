@@ -123,6 +123,21 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         Refresh();
     }
 
+    // ------------------------------------------------------------- RDP certificates
+
+    public ObservableCollection<HostKeyItem> RdpCertificates { get; } = new();
+
+    public bool HasRdpCertificates => RdpCertificates.Count > 0;
+
+    [RelayCommand]
+    private void RemoveRdpCertificate(HostKeyItem? item)
+    {
+        if (item == null) return;
+        _services.Config.AcceptedRdpCertificates.Remove(item.Server);
+        _services.SaveConfig();
+        Refresh();
+    }
+
     // ------------------------------------------------------------- Passbolt
 
     private PassboltSettings Passbolt => _services.Config.Passbolt;
@@ -198,6 +213,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public IReadOnlyList<Choice<int>> ScrollbackChoices { get; }
 
+    // ------------------------------------------------------------- connections
+
+    /// <summary>Commands of the main window, which owns the connection tree.</summary>
+    public System.Windows.Input.ICommand? ImportCommand { get; init; }
+
+    public System.Windows.Input.ICommand? ExportCommand { get; init; }
+
     // ------------------------------------------------------------- about
 
     public string VersionText { get; } = "Version " + (typeof(SettingsViewModel).Assembly.GetName().Version?.ToString(3) ?? "unknown");
@@ -236,6 +258,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             HostKeysNote = HostKeys.Count == 0 ? "No server trusted yet." : "";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { HostKeysNote = ex.Message; }
+        RdpCertificates.Clear();
+        foreach (var (server, fingerprint) in _services.Config.AcceptedRdpCertificates.OrderBy(c => c.Key, StringComparer.Ordinal))
+            RdpCertificates.Add(new HostKeyItem(server, fingerprint, "Certificate accepted, but not verified by Windows"));
         OnPropertyChanged(string.Empty); // every property
         ForgetApprovedServersCommand.NotifyCanExecuteChanged();
         RemovePassboltCommand.NotifyCanExecuteChanged();

@@ -98,6 +98,8 @@
                                         <MenuItem Header="Serial" Command="{Binding NewSerialConnectionCommand}"/>
                                         <Separator/>
                                         <MenuItem Header="New folder" Command="{Binding NewFolderCommand}"/>
+                                        <Separator/>
+                                        <MenuItem Header="Import…" Command="{Binding ImportCommand}"/>
                                     </ContextMenu>
                                 </Button.ContextMenu>
                                 <Path Data="M0,7 H14 M7,0 V14" Stroke="White" StrokeThickness="1.5"/>
@@ -275,6 +277,8 @@
                             </StackPanel>
                         </Button>
                     </StackPanel>
+                    <Button x:Name="ImportButton" Style="{StaticResource IconButton}" HorizontalAlignment="Center" Foreground="#AAC9E5"
+                            Command="{Binding ImportCommand}" Content="Import from mRemoteNG, MobaXterm, PuTTY and others"/>
                     <Button x:Name="PreviewButton" Style="{StaticResource IconButton}" HorizontalAlignment="Center" Foreground="#AAC9E5"
                             Command="{Binding PreviewTerminalCommand}" Content="Try the terminal offline"/>
                 </StackPanel>

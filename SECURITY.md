@@ -31,6 +31,12 @@ You should get a first reply within 14 days. This is a free, volunteer project, 
   Sessions that are already connected stay open.
 - SSH uses strict host-key checking (unknown keys are confirmed, changed keys are blocked), also across several
   running instances.
+- Before an RDP sign-in, RDP Hero verifies the server's certificate. If Windows cannot verify it, you decide, with No as
+  the default; the answer counts for that exact certificate only. Certificates that Windows reports as
+  revoked are always refused. If a revocation list cannot be reached, that alone does not count against the certificate.
+- Passwords in files of other programs are skipped, never imported. Unless you say a list is your own, each of its
+  connections asks for a username and password, names the server it goes to, and shares no drives, printers or
+  clipboard. It never uses saved accounts, Passbolt or your Windows sign-in.
 - RDP requires NLA/CredSSP and strict server authentication. A test drives the real Windows control against a
   server without NLA and checks that it refuses and sends no sign-in data.
 - Terminal output, terminal messages, Passbolt responses and decompressed OpenPGP data have size limits.
@@ -41,16 +47,17 @@ See [docs/PROGRESS.md](docs/PROGRESS.md#hard-security-rules-non-negotiable) for 
 
 ## Known limits of the prototype
 
-- Live use against real Passbolt, RDP and serial hardware has had little testing. Remote Credential Guard and
+- Live use against real Passbolt and serial hardware has had little testing; RDP was tested against Windows Server 2025. Remote Credential Guard and
   Restricted Admin have not been verified against live servers.
-- **NLA runs before the certificate check.** When a server offers NLA, the Windows Remote Desktop control
-  answers its NTLM challenge before it validates the server certificate, whatever RDP Hero sets. A fake server
-  can therefore collect an NTLM response and try to guess the password offline. Use strong passwords, trusted
-  networks, or Kerberos / Remote Credential Guard.
+- **The certificate check and the sign-in are two connections.** With NLA, the Windows Remote Desktop control answers the
+  server's NTLM challenge before it validates the certificate. RDP Hero therefore checks the certificate first, on a
+  connection of its own. That stops fake servers, but not an attacker who controls the network path, lets the check
+  reach the real server and then takes over the next connection. They could collect an NTLM response and try to guess
+  the password offline. Use strong passwords, trusted networks, or Kerberos / Remote Credential Guard.
 - Managed strings, third-party libraries and native controls can keep copies of secrets in memory longer
   than RDP Hero's own buffers. Crash-dump exclusion has not been verified.
-- `config.json` stores hostnames, usernames and Passbolt ids in plain text (never passwords). Redact it before
-  sharing.
+- `config.json` and exported connection lists contain hostnames, usernames and Passbolt ids in plain text (never
+  passwords). Redact them before sharing.
 - Release builds are not code-signed yet.
 
 Do not use the prototype with production credentials until these points are resolved for your environment.

@@ -155,7 +155,7 @@ public sealed class SettingsUiTests
         public void Cleanup() => Cleaned = true;
     }
 
-    private static void Wait(Task task)
+    internal static void Wait(Task task)
     {
         var frame = new DispatcherFrame();
         _ = task.ContinueWith(_ => frame.Continue = false, TaskScheduler.Default);
@@ -163,7 +163,7 @@ public sealed class SettingsUiTests
         task.GetAwaiter().GetResult();
     }
 
-    private static async Task Until(Func<bool> condition, string what)
+    internal static async Task Until(Func<bool> condition, string what)
     {
         for (int i = 0; i < 250; i++)
         {
@@ -344,7 +344,7 @@ public sealed class SettingsUiTests
         }
     });
 
-    private static IEnumerable<T> Find<T>(DependencyObject root) where T : DependencyObject
+    internal static IEnumerable<T> Find<T>(DependencyObject root) where T : DependencyObject
     {
         for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
         {

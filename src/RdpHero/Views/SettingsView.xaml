@@ -110,6 +110,20 @@
 
             <Border Style="{StaticResource Card}">
                 <StackPanel>
+                    <TextBlock Text="Connections" Style="{StaticResource Heading}"/>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Import"
+                                            Tag="From mRemoteNG, Remote Desktop Connection Manager, MobaXterm, PuTTY, .rdp files or another RDP Hero.">
+                        <Button Style="{StaticResource Action}" Content="Import…" Command="{Binding ImportCommand}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Export"
+                                            Tag="Saves all connections to a file, as a backup or for another PC. It contains no passwords.">
+                        <Button Style="{StaticResource Action}" Content="Export…" Command="{Binding ExportCommand}"/>
+                    </HeaderedContentControl>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
                     <TextBlock Text="New Remote Desktop connections" Style="{StaticResource Heading}"/>
                     <TextBlock Style="{StaticResource Hint}" Text="What a new connection starts with. Existing connections keep their own choices."/>
                     <HeaderedContentControl Style="{StaticResource Row}" Header="Share the clipboard"
@@ -183,6 +197,32 @@
                                     <Button DockPanel.Dock="Right" Style="{StaticResource Action}" Content="Remove" Margin="18,0,0,0"
                                             VerticalAlignment="Center"
                                             Command="{Binding DataContext.RemoveHostKeyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"/>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Server}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Style="{StaticResource Hint}" Text="{Binding Detail}"/>
+                                        <TextBlock Style="{StaticResource Hint}" Text="{Binding Fingerprint}"
+                                                   FontFamily="Cascadia Mono, Consolas" FontSize="11"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Visibility="{Binding HasRdpCertificates, Converter={StaticResource Visible}}">
+                <StackPanel>
+                    <TextBlock Text="Accepted RDP certificates" Style="{StaticResource Heading}"/>
+                    <TextBlock Style="{StaticResource Hint}"
+                               Text="Windows could not verify these servers and you signed in anyway. After removing one, RDP Hero asks again."/>
+                    <ItemsControl ItemsSource="{Binding RdpCertificates}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,7">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Action}" Content="Remove" Margin="18,0,0,0"
+                                            VerticalAlignment="Center"
+                                            Command="{Binding DataContext.RemoveRdpCertificateCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CommandParameter="{Binding}"/>
                                     <StackPanel>
                                         <TextBlock Text="{Binding Server}" TextTrimming="CharacterEllipsis"/>

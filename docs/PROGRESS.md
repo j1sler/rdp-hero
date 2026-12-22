@@ -296,3 +296,10 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
 - **Unverified:** Shared metadata against a real Passbolt 5 (needs an account with a passphrase in the lab), Remote Credential Guard, Restricted Admin, serial hardware. The third round's fixes were not reviewed again. The lab's domain controller needs about a minute after a cold start; RDP sign-ins fail with code 6151 until then.
 - **Advisory:** [GHSA-m4hf-7j3m-25m2](https://github.com/j1sler/rdp-hero/security/advisories/GHSA-m4hf-7j3m-25m2) for the 0.2.0 leak.
 - **Next:** Live check with a real Passbolt 5, code signing. Then 0.4: jump hosts, RD Gateway, SFTP, connection doctor, certificate watch.
+
+### 2026-12-22: 0.3.0 published
+
+- **Status:** Done.
+- **Change:** Prerelease `v0.3.0` (setup, portable zip, checksums) and the security advisory GHSA-m4hf-7j3m-25m2 for the 0.2.0 import leak.
+- **Evidence:** CI passed on `main`, both files carry the release commit, and the public downloads match `SHA256SUMS.txt`.
+- **Next:** Live check with a real Passbolt 5, code signing, then 0.4.

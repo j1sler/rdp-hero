@@ -341,3 +341,10 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
 - **Evidence:** 275 of 275 tests pass, five of them against the lab. Every recorded frame was measured while connecting and reconnecting: nothing is brighter than the remote desktop.
 - **Learned:** Giving the `WindowsFormsHost` a dark background does not stop the flash; the control paints itself.
 - **Next:** Starter issues, then the launch posts. Lab passwords are still in a plain file.
+
+### 2026-12-22: starter issues
+
+- **Status:** Done.
+- **Change:** Five public issues: key file path from PuTTY (good first issue), and testers for shared Passbolt 5 entries, serial devices, Remote Credential Guard and Restricted Admin, and screen readers.
+- **Evidence:** The facts in them were checked against the code, and their links open.
+- **Next:** The launch posts. Lab passwords are still in a plain file.

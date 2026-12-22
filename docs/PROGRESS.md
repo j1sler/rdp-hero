@@ -310,3 +310,10 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
 - **Change:** Removed the 0.2.0 setup and portable zip from its release because of GHSA-m4hf-7j3m-25m2. The release page stays, with a note that points to 0.3.0. The tag and source are unchanged.
 - **Evidence:** Both public links answer 404, and the 0.3.0 download works.
 - **Next:** Live check with a real Passbolt 5, code signing, then 0.4.
+
+### 2026-12-22: ways to contribute
+
+- **Status:** Done.
+- **Change:** `CONTRIBUTING.md` starts with three tests for people without a development setup. Issue forms for test results, bugs and ideas; security problems lead to private reporting. `samples/sample-connections.xml` is a made-up list with fake passwords, so anyone can check that none is saved. README section "Help out", linked to the community goals.
+- **Evidence:** 269 tests pass and 5 lab tests are skipped. `SampleListTests` checks that the sample behaves as the guide says. Forms parse, internal links resolve, and private reporting is on. The search command from the guide was tried with and without a planted password.
+- **Next:** Open a few starter issues when the maintainer wants to.

@@ -1,0 +1,24 @@
+name: Feature idea
+description: Something RDP Hero should be able to do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The situation matters more than the solution. How do you work around it today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could RDP Hero help?
+      description: If another program does this well, name it.
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Good to know
+      options:
+        - label: RDP Hero never saves passwords or keys, so ideas that need that won't be added.
+          required: true
+        - label: I would like to help build or test this.

@@ -1,0 +1,82 @@
+name: Test result
+description: You tried RDP Hero on your own setup. "It did not work" counts too.
+title: "Test: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing. The [guide for testers](https://github.com/j1sler/rdp-hero/blob/main/CONTRIBUTING.md) explains the tests.
+
+        **This issue will be public.** Leave out passwords, keys and real server names. If a password or key was exposed, please [report it privately](https://github.com/j1sler/rdp-hero/security/advisories/new) instead.
+  - type: input
+    id: version
+    attributes:
+      label: RDP Hero version
+      description: Settings, at the bottom under About.
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows on your PC
+      options:
+        - Windows 11
+        - Windows 10
+    validations:
+      required: true
+  - type: dropdown
+    id: tested
+    attributes:
+      label: What did you test?
+      multiple: true
+      options:
+        - "Test 1: import and search for passwords"
+        - Import of a list from another program
+        - RDP
+        - SSH with a password
+        - SSH with a key file
+        - Serial
+        - Passbolt 4
+        - Passbolt 5
+        - Passbolt 5 with shared entries
+        - Lock and reconnect
+        - Production folder
+        - Full screen, several monitors or scaling
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Did it work?
+      options:
+        - "Yes"
+        - Partly
+        - "No"
+    validations:
+      required: true
+  - type: input
+    id: other-side
+    attributes:
+      label: What did you connect to?
+      description: Kind and version only, no names or addresses.
+      placeholder: "Windows Server 2022 in a domain, Debian 13, Cisco switch on COM3, Passbolt CE 5.18"
+  - type: textarea
+    id: happened
+    attributes:
+      label: What did you do, and what happened?
+      description: Include the exact error message or RDP code if there was one.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect, or what was confusing?
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before you send
+      options:
+        - label: I used test accounts, and this contains no passwords, keys, real server names or usernames.
+          required: true

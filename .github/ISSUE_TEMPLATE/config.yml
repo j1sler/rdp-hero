@@ -1,1 +1,8 @@
 blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/j1sler/rdp-hero/security/advisories/new
+    about: Anything that could expose a password, a key or a session. Please report it privately, not as an issue.
+  - name: Guide for testers and contributors
+    url: https://github.com/j1sler/rdp-hero/blob/main/CONTRIBUTING.md
+    about: What is most useful, and how to test safely.

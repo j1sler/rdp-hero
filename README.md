@@ -78,6 +78,7 @@ and run:
 |---|---|
 | `src/RdpHero` | WPF application (views, view models, RDP/SSH/Serial sessions, Passbolt client) |
 | `tests/RdpHero.Tests` | xUnit tests |
+| `samples` | Made-up connection list for trying the import |
 | `installer` | Inno Setup script and build script |
 | `lab` | Optional scripts that build a local Hyper-V/Docker test lab (domain, Passbolt, SSH). See [lab/README.md](lab/README.md). |
 | `docs/PROGRESS.md` | Design decisions, security rules and progress notes |
@@ -88,9 +89,20 @@ The security rules the code follows are listed in
 [docs/PROGRESS.md](docs/PROGRESS.md#hard-security-rules-non-negotiable). To report a vulnerability, see
 [SECURITY.md](SECURITY.md). Please do not open public issues for security problems.
 
-## Contributing
+## Help out
 
-Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+RDP Hero needs people who try it on something other than our lab. You don't have to write code:
+
+- **[Test it in 5 minutes](CONTRIBUTING.md#test-1-import-a-list-and-look-for-passwords)** with a made-up connection list, no server
+  needed, and check for yourself that no password is saved.
+- **[Test it on your own setup](CONTRIBUTING.md#test-2-connect-to-a-test-machine)** and
+  [send the result](https://github.com/j1sler/rdp-hero/issues/new?template=test_report.yml). Real Passbolt servers, serial devices
+  and older Windows servers are what we need most.
+- **[Report a bug](https://github.com/j1sler/rdp-hero/issues/new?template=bug_report.yml)** or
+  **[suggest a feature](https://github.com/j1sler/rdp-hero/issues/new?template=feature_request.yml)**.
+- **[Change code or docs](CONTRIBUTING.md#changing-code-or-docs)**. The guide covers the setup and the rules that don't change.
+
+[docs/community-goals.md](docs/community-goals.md) says what the project aims for.
 
 ## Disclaimer
 

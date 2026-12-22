@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A made-up mRemoteNG list for trying the import, see CONTRIBUTING.md. No real servers, accounts or passwords.
+     FAKE-PASSWORD is there on purpose: RDP Hero must never write it to disk. -->
+<mrng:Connections xmlns:mrng="http://mremoteng.org" Name="Connections" Export="false" EncryptionEngine="AES" BlockCipherMode="GCM" KdfIterations="1000" FullFileEncryption="false" Protected="" ConfVersion="2.6">
+  <Node Name="Test datacenter" Type="Container" Username="alice" Domain="TEST" Password="FAKE-PASSWORD-1" Protocol="RDP" Port="3390">
+    <Node Name="File server" Type="Connection" Hostname="files.example" Protocol="RDP" Port="3389" InheritUsername="true" InheritDomain="true" InheritPort="true" />
+    <Node Name="Database" Type="Connection" Hostname="db.example" Protocol="RDP" Port="3389" Username="bob" Domain="TEST" Password="FAKE-PASSWORD-2" />
+    <Node Name="Linux" Type="Container">
+      <Node Name="Web server" Type="Connection" Hostname="web.example" Protocol="SSH2" Port="2222" Username="root" Password="FAKE-PASSWORD-3" />
+      <Node Name="Password in the address" Type="Connection" Hostname="carol:FAKE-PASSWORD-4@backup.example" Protocol="SSH2" Port="22" />
+    </Node>
+    <Node Name="Old console" Type="Connection" Hostname="vnc.example" Protocol="VNC" Port="5900" />
+  </Node>
+  <Node Name="Single server" Type="Connection" Hostname="192.0.2.10" Protocol="RDP" Port="3389" />
+</mrng:Connections>

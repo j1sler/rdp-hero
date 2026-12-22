@@ -64,12 +64,14 @@ The Windows prototype uses .NET 10, WPF-UI and a dark glass-inspired layout.
   get limited query, synchronize and terminate; SYSTEM and administrators keep everything.
 - Never open RDP Hero's own process by id, and do not expect tools to: `Stop-Process`, `taskkill /F` and the Restart Manager ask for more
   than they get. The Restart Manager needs `PROCESS_VM_READ`, so setup looks for the mutex `App.RunningName` (`AppMutex`) instead.
+- Windows' crash report hangs in front of a protected process, so it is switched off (`SetErrorMode`). Git Bash switches it off for
+  everything it starts: tests of it have to switch it on first.
 - `new App()` runs `OnStartup` as soon as its dispatcher runs. Tests need `ResourcesOnly`, otherwise the real window opens with the
   real settings (they did that until 0.3.2).
 - Tests start `RdpHero.Tests.exe` as the protected process (`ProtectionTarget`), never the real app with real settings.
 - `AppServices.LockPassboltIfDue` locks Passbolt alone. It must not touch `Credentials` or its `Generation`: those mean that RDP Hero
   locked. A sign-in (`BeginSignIn`) or `HoldPassbolt` holds it off; one without Passbolt or waiting for a server
-  (`needsPassbolt: false`) does not.
+  (`needsPassbolt` says no) does not.
 
 ## Hard security rules (non-negotiable)
 
@@ -376,3 +378,22 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
 - **Change:** Post drafts for 0.3.1 in the ignored `artifacts/launch`. No draft for Hacker News, whose guidelines do not allow generated or AI-edited text.
 - **Evidence:** Links open, and the claims match `SECURITY.md`. The rules of the subreddits could not be read automatically.
 - **Next:** The maintainer posts. Lab passwords are still in a plain file.
+
+### 2026-12-22: 0.3.2, closed to other programs of the user
+
+- **Status:** Done on the branch `harden-0.3.2`. Not pushed, tagged or released.
+- **Change:** RDP Hero starts itself once more without .NET's diagnostics channel and with an access list that refuses direct access to
+  its memory. Passbolt can lock after 1 or 5 minutes without use or after each connection. Setup asks to close RDP Hero. SECURITY.md says
+  what malware under the same account can still do; new guide `docs/passbolt-account.md`.
+- **Evidence:** 308 of 308 tests pass, six against the lab. One runs RDP (clipboard both ways, detached, full screen) and an SSH terminal
+  inside a protected process. The portable zip and an installed copy were checked from a separate program without administrator
+  rights: no pipe, memory access refused, starts minimized, one process. The window offers assistive tools the same elements as 0.3.1.
+- **Review:** Two rounds by GPT 6.2 Sol. Fixed: the first process was open while it held a handle to the second, a variable set on the
+  PC skipped part of the protection, sign-ins without Passbolt kept it open, wording. Not changed: threads stay open to other programs, the setup
+  marker is per Windows session, and a failed step is logged but does not stop the start. The changes after the second round
+  were not reviewed again.
+- **Found on the way:** Windows' crash report hung in front of a protected process, so it is off now. UI tests opened the real window
+  with the real settings.
+- **Unverified:** Speech of Narrator and other screen readers, installing for all users, Windows 10, real Passbolt, Remote Credential
+  Guard and Restricted Admin with the protection.
+- **Next:** The maintainer decides about publishing 0.3.2. Set the date in CHANGELOG.md then.

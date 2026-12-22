@@ -7,14 +7,14 @@
 - RDP Hero refuses other programs under your account direct access to its memory, unless they have administrator rights. .NET's
   diagnostics channel is closed. That stops simple password stealers, not every kind of malware:
   [SECURITY.md](SECURITY.md#malware-under-your-own-account) says what remains.
-- New setting **Lock Passbolt**: with everything else as before, after 1 or 5 minutes without use, or after each connection
-  that may use it. Typed
-  passwords and connected sessions stay. While Passbolt is locked, sessions that need it say that the server is back and wait for you.
+- New setting **Lock Passbolt**: with everything else as before, after 1 or 5 minutes without use, or after each connection.
+  Typed passwords and connected sessions stay. While Passbolt is locked, sessions that need it say that the server is back and wait for you.
 
 ### Changed
 
+- Windows no longer makes a crash report of RDP Hero, because it could contain parts of its memory.
 - RDP Hero starts itself a second time when it opens, so its process id changes once.
-- Setup and uninstall ask you to close RDP Hero first. They can no longer close it for you.
+- Setup and uninstall ask you to close RDP Hero first. Without administrator rights they can no longer close it for you.
 
 ### Documentation
 

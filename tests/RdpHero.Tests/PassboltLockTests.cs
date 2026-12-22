@@ -114,7 +114,7 @@ public sealed class PassboltLockTests : IDisposable
         var account = Guid.NewGuid();
         using (var typed = new SecretValue("pw")) Services.Credentials.SetPassword(account, typed);
         int generation = Services.Credentials.Generation, stopped = 0;
-        using var reconnect = Services.BeginSignIn(() => stopped++, needsPassbolt: false);
+        using var reconnect = Services.BeginSignIn(() => stopped++, needsPassbolt: () => false);
         await UnlockAsync(PassboltLock.AfterOneMinute);
 
         Assert.False(_vault.IsOpenAfter(1)); // a tab that waits for its server does not keep it open
@@ -189,6 +189,22 @@ public sealed class PassboltLockTests : IDisposable
         Assert.False(Rdp(RdpSignIn.Automatic));
         Services.Config.DefaultAccountId = stored.Id;
         Assert.True(Rdp(RdpSignIn.Automatic));
+    }
+
+    /// <summary>The account gets a Passbolt entry while the server is still being checked.</summary>
+    [Fact]
+    public async Task AnAccountEditedDuringTheSignInCounts()
+    {
+        await UnlockAsync(PassboltLock.AfterEachConnection);
+        var account = new CredentialAccount { Username = "alice" };
+        Services.Config.Accounts.Add(account);
+        var rdp = new RdpConnection { Host = "srv01" };
+        rdp.SetSignIn(RdpSignIn.Account, account.Id);
+        var signIn = Services.BeginSignIn(() => { }, () => Services.Login.MayUsePassbolt(rdp));
+        account.PassboltResourceId = TestVault.Entry;
+        Assert.True(_vault.IsOpenAfter(30));
+        signIn.Dispose();
+        Assert.False(Services.Passbolt.IsUnlocked);
     }
 
     [Fact]

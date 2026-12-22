@@ -24,7 +24,9 @@ internal static class ProcessProtection
     /// Tells the second process that it is the second one. The variable above can be set on a PC anyway, and then the first
     /// process would keep running although it was created without the access list.
     /// </summary>
-    private const string StartedVariable = "RDPHERO_PROTECTED_START";
+    internal const string StartedVariable = "RDPHERO_PROTECTED_START";
+
+    private const string Started = "1", StartedIncomplete = "incomplete"; // the first process could not protect itself
 
     /// <summary>
     /// PROCESS_QUERY_LIMITED_INFORMATION, SYNCHRONIZE and PROCESS_TERMINATE. The Restart Manager, which setups use to close
@@ -33,6 +35,8 @@ internal static class ProcessProtection
     private const int AllowedToUser = 0x1000 | 0x100000 | 0x1;
 
     private const int FullAccess = 0x1FFFFF;
+
+    private const uint NoCrashReport = 2; // SEM_NOGPFAULTERRORBOX
 
     /// <summary>True when a step failed and the program runs with less protection.</summary>
     public static bool Incomplete { get; private set; }
@@ -43,11 +47,16 @@ internal static class ProcessProtection
         if (Debugger.IsAttached) return false; // it could not follow into the new process, and debugging would be off there
         // Also before starting the second process: this one holds a handle to it for a moment.
         if (!Try(() => Restrict(GetCurrentProcess()))) Incomplete = true;
-        if (Environment.GetEnvironmentVariable(DiagnosticsVariable) != "0" || Environment.GetEnvironmentVariable(StartedVariable) != "1")
+        string? started = Environment.GetEnvironmentVariable(StartedVariable);
+        if (started == StartedIncomplete) Incomplete = true;
+        if (Environment.GetEnvironmentVariable(DiagnosticsVariable) != "0" || started is not (Started or StartedIncomplete))
         {
             if (Try(StartAgain)) return true;
             Incomplete = true;
         }
+        // Windows' crash report cannot get into the protected process: it would hang there after a crash, with everything still in
+        // memory. A report could also contain secrets.
+        SetErrorMode(GetErrorMode() | NoCrashReport);
         // Read by now. Programs opened from here should not inherit them.
         Environment.SetEnvironmentVariable(DiagnosticsVariable, null);
         Environment.SetEnvironmentVariable(StartedVariable, null);
@@ -103,7 +112,7 @@ internal static class ProcessProtection
         try
         {
             Environment.SetEnvironmentVariable(DiagnosticsVariable, "0");
-            Environment.SetEnvironmentVariable(StartedVariable, "1");
+            Environment.SetEnvironmentVariable(StartedVariable, Incomplete ? StartedIncomplete : Started);
             var security = new SecurityAttributes { Size = Marshal.SizeOf<SecurityAttributes>(), Descriptor = descriptor.AddrOfPinnedObject() };
             if (!CreateProcessW(Environment.ProcessPath!, commandLine, ref security, IntPtr.Zero, false, 0, IntPtr.Zero, null, ref startup, out var started))
                 throw new Win32Exception();
@@ -142,6 +151,12 @@ internal static class ProcessProtection
 
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetErrorMode();
+
+    [DllImport("kernel32.dll")]
+    private static extern uint SetErrorMode(uint mode);
 
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetCommandLineW();

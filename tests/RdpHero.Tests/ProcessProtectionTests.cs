@@ -10,7 +10,7 @@ namespace RdpHero.Tests;
 
 /// <summary>
 /// The test program doubles as the program under attack: it starts like RDP Hero does, without its window or settings.
-/// Usage: RdpHero.Tests.exe protected|open|terminal|sessions report-file [anything]
+/// Usage: RdpHero.Tests.exe protected|open|terminal|sessions|crash|crash-fast|crash-native report-file [anything]
 /// </summary>
 internal static class ProtectionTarget
 {
@@ -18,17 +18,32 @@ internal static class ProtectionTarget
     private static int Main(string[] args)
     {
         if (args.Length < 2) return 1;
-        void Report(string line) => File.AppendAllText(args[1], line + "\n");
+        if (args[0].StartsWith("crash", StringComparison.Ordinal)) SetErrorMode(0); // like a program started from the desktop
+        void Report(string line)
+        {
+            using var file = new FileStream(args[1], FileMode.Append, FileAccess.Write, FileShare.ReadWrite); // the test may be reading
+            file.Write(System.Text.Encoding.UTF8.GetBytes(line + "\n"));
+        }
 
         Report($"start {Environment.ProcessId}");
         if (args[0] != "open" && ProcessProtection.HandOver()) return 0;
-        string variable = Environment.GetEnvironmentVariable(ProcessProtection.DiagnosticsVariable) ?? "none";
+        string variable = (Environment.GetEnvironmentVariable(ProcessProtection.DiagnosticsVariable) ??
+            Environment.GetEnvironmentVariable(ProcessProtection.StartedVariable)) ?? "none";
         Report($"ready {Environment.ProcessId} incomplete={ProcessProtection.Incomplete} variable={variable} args={string.Join('|', args.Skip(2))}");
+        if (args[0] == "crash") throw new InvalidOperationException("Crash on purpose, for a test.");
+        if (args[0] == "crash-fast") Environment.FailFast("Crash on purpose, for a test.");
+        if (args[0] == "crash-native") RaiseException(0xC0000005, 1, 0, 0);
         if (args[0] == "terminal") Report("terminal " + Terminal(args[1] + ".webview2"));
         if (args[0] == "sessions") Report("sessions " + Sessions(args[1] + ".config"));
         Thread.Sleep(TimeSpan.FromMinutes(1)); // the test ends it before that
         return 0;
     }
+
+    [DllImport("kernel32.dll")]
+    private static extern uint SetErrorMode(uint mode);
+
+    [DllImport("kernel32.dll")]
+    private static extern void RaiseException(uint code, uint flags, uint count, nint arguments);
 
     private static string Sessions(string dir)
     {
@@ -108,25 +123,66 @@ public sealed class ProcessProtectionTests : IDisposable
         Assert.False(HasDiagnosticsPipe(pid));
     }
 
-    /// <summary>Some PCs have the .NET variable set for everything. The first process has no protection from the start, so it still hands over.</summary>
-    [Fact]
-    public void ItAlsoHandsOverWhenDiagnosticsAreOffAnyway()
+    /// <summary>
+    /// Some PCs have the .NET variable set for everything. The first process has no protection from the start, so it still
+    /// hands over, and also when only our own variable is left over from somewhere.
+    /// </summary>
+    [Theory]
+    [InlineData(ProcessProtection.DiagnosticsVariable, "0")]
+    [InlineData(ProcessProtection.StartedVariable, "1")]
+    public void ItAlsoHandsOverWhenOneVariableIsSetAnyway(string name, string value)
     {
-        _environment[ProcessProtection.DiagnosticsVariable] = "0";
+        _environment[name] = value;
         int pid = Start("protected");
         Assert.Equal(2, File.ReadAllLines(ReportFile).Count(l => l.StartsWith("start ")));
+        Assert.Contains("incomplete=False variable=none", File.ReadAllLines(ReportFile)[^1]);
         Assert.False(HasDiagnosticsPipe(pid));
+    }
+
+    /// <summary>
+    /// Windows' error reporting cannot get into the protected process and waited for minutes, with everything still in memory.
+    /// </summary>
+    [Theory]
+    [InlineData("crash")]
+    [InlineData("crash-fast")]
+    [InlineData("crash-native")]
+    public void ACrashEndsTheProcessAtOnce(string mode)
+    {
+        int pid = Start(mode);
+        IntPtr handle = OpenProcess(Synchronize, false, pid);
+        if (handle == IntPtr.Zero) return; // gone already
+        uint result = WaitForSingleObject(handle, 10_000);
+        CloseHandle(handle);
+        Assert.Equal(0u, result);
+    }
+
+    /// <summary>The first process ends without a log, so the second one has to know that something went wrong there.</summary>
+    [Fact]
+    public void AProblemInTheFirstProcessIsNotForgotten()
+    {
+        _environment[ProcessProtection.DiagnosticsVariable] = "0";
+        _environment[ProcessProtection.StartedVariable] = "incomplete";
+        Start("protected");
+        Assert.Contains("incomplete=True variable=none", File.ReadAllLines(ReportFile)[^1]);
     }
 
     /// <summary>For example when RDP Hero already runs as administrator and is started once more without.</summary>
     [Fact]
     public void AMarkerItMayNotOpenDoesNotStopTheProgram()
     {
-        var security = new System.Security.AccessControl.MutexSecurity();
-        security.SetSecurityDescriptorSddlForm("D:P(A;;GR;;;WD)");
-        using var foreign = MutexAcl.Create(false, App.RunningName, out bool created, security);
-        Assert.True(created, "close RDP Hero to run this test");
-        Assert.Null(App.MarkRunning());
+        // Synchronize is what the default permissions of an administrator's program leave to the others.
+        foreach (var (rights, marked) in new[] { ("0x100000", true), ("0x20000", false) })
+        {
+            string name = "RdpHero.Test." + Guid.NewGuid().ToString("N");
+            var security = new System.Security.AccessControl.MutexSecurity();
+            security.SetSecurityDescriptorSddlForm($"D:P(A;;{rights};;;WD)");
+            var foreign = MutexAcl.Create(false, name, out _, security);
+            var own = App.MarkRunning(name);
+            Assert.Equal(marked, own != null);
+            foreign.Dispose(); // the other one ends
+            if (marked) MutexAcl.OpenExisting(name, System.Security.AccessControl.MutexRights.Synchronize).Dispose(); // setup still finds it
+            own?.Dispose();
+        }
     }
 
     /// <summary>Without the protection both ways in are open, so the tests above would notice if it did nothing.</summary>
@@ -183,10 +239,15 @@ public sealed class ProcessProtectionTests : IDisposable
         {
             try
             {
-                string text = File.Exists(ReportFile) ? File.ReadAllText(ReportFile) : "";
+                string text = "";
+                if (File.Exists(ReportFile))
+                {
+                    using var reader = new StreamReader(new FileStream(ReportFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+                    text = reader.ReadToEnd();
+                }
                 if (text.EndsWith('\n') && text.Split('\n').FirstOrDefault(l => l.StartsWith(prefix)) is { } line) return line;
             }
-            catch (IOException) { } // being written
+            catch (IOException) { } // not there yet
         }
         throw new TimeoutException($"No \"{prefix}\" in: {(File.Exists(ReportFile) ? File.ReadAllText(ReportFile) : "nothing")}");
     }

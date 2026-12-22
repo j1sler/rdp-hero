@@ -22,11 +22,18 @@ public partial class App : Application
     internal bool ResourcesOnly { get; init; }
 
     /// <summary>Only a hint for setup, so nothing about it may stop the program.</summary>
-    internal static Mutex? MarkRunning()
+    internal static Mutex? MarkRunning(string name = RunningName)
     {
-        try { return new Mutex(false, RunningName); }
-        // One that runs as administrator owns the name, or something else does. Setup finds that one then.
-        catch (Exception ex) when (ex is UnauthorizedAccessException or WaitHandleCannotBeOpenedException or System.IO.IOException) { return null; }
+        try { return new Mutex(false, name); }
+        catch (UnauthorizedAccessException) // one that runs as administrator made it: keep it alive, that is allowed
+        {
+            try { return MutexAcl.OpenExisting(name, System.Security.AccessControl.MutexRights.Synchronize); }
+            catch (Exception ex) when (NotAvailable(ex)) { return null; }
+        }
+        catch (Exception ex) when (NotAvailable(ex)) { return null; }
+
+        static bool NotAvailable(Exception ex) =>
+            ex is UnauthorizedAccessException or WaitHandleCannotBeOpenedException or System.IO.IOException;
     }
 
     protected override void OnStartup(StartupEventArgs e)

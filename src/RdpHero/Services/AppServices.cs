@@ -162,24 +162,25 @@ public sealed class AppServices
     /// UI thread only. Dispose the result once the session is signed in or has failed.
     /// </summary>
     /// <param name="needsPassbolt">
-    /// Keeps Passbolt from locking early until it ends. False for sign-ins without Passbolt and while only waiting for a server.
+    /// While it says yes, Passbolt does not lock early. No for sign-ins without Passbolt and while only waiting for a server.
+    /// Asked again each time, because accounts can be edited while a server is being checked. Always yes when left out.
     /// </param>
-    public IDisposable BeginSignIn(Action stop, bool needsPassbolt = true)
+    public IDisposable BeginSignIn(Action stop, Func<bool>? needsPassbolt = null)
     {
-        var pending = new PendingSignIn(this, stop, needsPassbolt);
+        var pending = new PendingSignIn(this, stop, needsPassbolt ?? (() => true));
         _signIns.Add(pending);
         return pending;
     }
 
-    private sealed class PendingSignIn(AppServices owner, Action stop, bool needsPassbolt) : IDisposable
+    private sealed class PendingSignIn(AppServices owner, Action stop, Func<bool> needsPassbolt) : IDisposable
     {
-        public bool NeedsPassbolt => needsPassbolt;
+        public bool NeedsPassbolt => needsPassbolt();
 
         public void Stop() => stop();
 
         public void Dispose()
         {
-            if (!owner._signIns.Remove(this) || !needsPassbolt) return;
+            if (!owner._signIns.Remove(this) || !needsPassbolt()) return;
             // Not while it is locked: an unlock by hand that is just under way would be undone at once.
             if (owner.Passbolt.IsUnlocked) owner._connectionEnded = true;
             owner.LockPassboltIfDue();

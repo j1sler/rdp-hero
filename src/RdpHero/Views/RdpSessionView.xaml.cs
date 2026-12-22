@@ -137,7 +137,7 @@ public partial class RdpSessionView : UserControl, ISessionView
             if (starting) attemptEnd.Cancel();
             ReleaseHost();
             Status = LockedStatus;
-        }, _services.Login.MayUsePassbolt(profile));
+        }, () => _services.Login.MayUsePassbolt(profile));
         try
         {
             Status = $"Checking the certificate of {profile.Host}...";

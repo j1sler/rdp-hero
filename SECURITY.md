@@ -68,8 +68,9 @@ Passbolt private key, your organisation's metadata keys and the access token. Si
   second process with these limits in place.
 - .NET's diagnostics channel, through which any program of yours could ask for a memory dump, is closed.
 - **Settings > Lock Passbolt** removes the Passbolt keys sooner than the rest: after 1 or 5 minutes without use, or after each
-  connection that may use Passbolt. It never does so during such a sign-in, open questions included, and it can take a few seconds
-  longer. By default the keys stay until everything locks.
+  connection. "After each connection" means when a sign-in that may use Passbolt ends, also a failed one, and after a minute
+  without use. RDP Hero never locks Passbolt early during such a sign-in, open questions included. By default the keys stay until
+  everything locks.
 
 This stops simple password stealers that read the memory of running programs. If a step fails, for example because a
 security product forbids it, RDP Hero still starts with less protection and writes a warning to its log.
@@ -113,8 +114,8 @@ change that. Have the Passbolt user removed or replaced, and change the password
 - In production RDP sessions, text you paste through the shared clipboard goes straight to the server. The question about line
   breaks exists for terminals only. Clipboard sharing is off unless you turn it on.
 - Managed strings, third-party libraries and native controls can keep copies of secrets in memory longer
-  than RDP Hero's own buffers. Crash dumps that Windows itself writes have not been
-  checked.
+  than RDP Hero's own buffers. Windows' crash report is switched off since
+  0.3.2.
 - `config.json` and exported connection lists contain hostnames, usernames and Passbolt ids in plain text (never
   passwords). Redact them before sharing.
 - Release builds are not code-signed yet.

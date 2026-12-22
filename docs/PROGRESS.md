@@ -317,3 +317,19 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
 - **Change:** `CONTRIBUTING.md` starts with three tests for people without a development setup. Issue forms for test results, bugs and ideas; security problems lead to private reporting. `samples/sample-connections.xml` is a made-up list with fake passwords, so anyone can check that none is saved. README section "Help out", linked to the community goals.
 - **Evidence:** 269 tests pass and 5 lab tests are skipped. `SampleListTests` checks that the sample behaves as the guide says. Forms parse, internal links resolve, and private reporting is on. The search command from the guide was tried with and without a planted password.
 - **Next:** Open a few starter issues when the maintainer wants to.
+
+### 2026-12-22: launch images and demo
+
+- **Status:** Done.
+- **Change:** New main screenshot, a 30-second demo (`docs/images/demo.gif`, mp4 in the ignored `artifacts/launch`), a graphic of what is saved, and a README top with download, demo, quick start and a test-accounts note.
+- **Evidence:** Recorded from the real 0.3.0 windows against the lab with a separate config, including a real network cut. Every cut was checked for passwords, personal names and the PC name. README links resolve.
+- **Known look issues:** dialogs have a light Windows title bar, and the RDP area flashes white for a moment while connecting.
+- **Next:** Fix the two look issues and record again before the launch.
+
+### 2026-12-22: lab passwords replaced
+
+- **Status:** Done.
+- **Change:** Every lab password is new, after a command printed the old ones into a local work log. They were never in this repository.
+- **Evidence:** The new ones work and the old ones are refused for the domain accounts, the local administrators and the SSH user. 274 of 274 tests pass, lab tests included.
+- **Learned:** After a reset, a domain accepts the previous password for network sign-ins for another hour. Resetting twice ends that.
+- **Next:** Keep the lab passwords encrypted instead of in a plain file.

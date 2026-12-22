@@ -1,17 +1,40 @@
 # RDP Hero
 
-A modern, tabbed connection manager for **RDP, SSH and Serial** on Windows, with built-in
-[Passbolt](https://www.passbolt.com/) password manager support. It is meant as a fresh alternative to tools
-like mRemoteNG, with a strict "no secret on disk" design.
+**Your connections are saved. Your passwords aren't.**
 
-> **Status: early prototype (0.3.0).** It works, but has had little live testing. Read the
-> [disclaimer](#disclaimer) before using it with real credentials.
+A tabbed connection manager for **RDP, SSH and serial** on Windows. It asks for the password when you connect, or fetches it
+from your [Passbolt](https://www.passbolt.com/), and never writes it to disk. Free and open source (MIT).
 
-![RDP Hero with a connection tree on the left and the offline terminal preview in a tab](docs/images/screenshot.png)
+**[Download the latest version](https://github.com/j1sler/rdp-hero/releases)** · [Quick start](#quick-start) ·
+[Help out](#help-out) · [Security](SECURITY.md)
+
+> **Early prototype (0.3.0): please use test systems and test accounts only.** Read the [disclaimer](#disclaimer) and the
+> [known limits](SECURITY.md#known-limits-of-the-prototype) first.
+
+![Demo: import a list from mRemoteNG, sign in to a Windows server, open an SSH tab, come back after a network drop, and lock](docs/images/demo.gif)
+
+<sub>Recorded with version 0.3.0 in our test lab. Waiting times are cut.</sub>
+
+## Quick start
+
+1. Get the installer or the portable zip from [Releases](https://github.com/j1sler/rdp-hero/releases). The files are not signed
+   yet, so Windows may warn you; compare them with `SHA256SUMS.txt`.
+2. Press **+** and add a connection, or **Import…** a list from mRemoteNG, Remote Desktop Connection Manager, MobaXterm or
+   PuTTY. No list at hand? Try [this made-up one](samples/sample-connections.xml).
+3. Double-click a connection and sign in. Or type `srv01` or `ssh alice@srv01` into the search box to connect without saving.
+4. Press **Lock** when you leave. Typed passwords are gone, open sessions stay.
+
+![RDP Hero with a production server in a red frame, favourites and the connection tree](docs/images/screenshot.png)
 
 | Settings | Import assistant |
 |---|---|
 | ![Settings page with security and Passbolt options](docs/images/settings.png) | ![Import assistant with a preview of an mRemoteNG list](docs/images/import.png) |
+
+## What is saved, and what is not
+
+![Saved: server names, usernames, folders, key file paths and Passbolt ids. Never saved: passwords, passphrases, copies of SSH keys. Exception: the encrypted Passbolt private key](docs/images/what-is-saved.png)
+
+[SECURITY.md](SECURITY.md) describes the design in detail, including its limits.
 
 ## Features
 

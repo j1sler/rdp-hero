@@ -397,3 +397,10 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
 - **Unverified:** Speech of Narrator and other screen readers, installing for all users, Windows 10, real Passbolt, Remote Credential
   Guard and Restricted Admin with the protection.
 - **Next:** The maintainer decides about publishing 0.3.2. Set the date in CHANGELOG.md then.
+
+### 2026-12-22: 0.3.2 published
+
+- **Status:** Done.
+- **Change:** Prerelease `v0.3.2` (setup, portable zip, checksums). `docs/REVIEW-0.3.2.md` lists the findings and what was not changed.
+- **Evidence:** CI passed on `main`, the program carries the release commit, and the public downloads match `SHA256SUMS.txt`.
+- **Next:** Listen to it once with Narrator (issue 5), then the launch posts. Their drafts still name 0.3.1. Lab passwords are still in a plain file.

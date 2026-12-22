@@ -290,7 +290,7 @@ public sealed class ImportTests : IDisposable
         Assert.True(added[1].RedirectDrives);
         Assert.Equal(RdpSignIn.Automatic, added[3].SignIn);
         // Before importing, the user sees which existing account would go where.
-        var (account, servers) = Assert.Single(ConnectionImporter.ReusedAccounts(new AppConfig { Accounts = { _config.Accounts[0] } }, source, source.Items));
+        var (account, servers) = Assert.Single(ConnectionImporter.StoredSignIns(new AppConfig { Accounts = { _config.Accounts[0] } }, source, source.Items).Accounts);
         Assert.Equal((_config.Accounts[0], "a:3389"), (account, Assert.Single(servers)));
         Assert.Empty(_config.DefaultAccountServers); // importing approves nothing
     }

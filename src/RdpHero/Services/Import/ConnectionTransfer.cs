@@ -38,7 +38,8 @@ public sealed class ConnectionExport
     /// <summary>Writes to a temporary file first, so a failure leaves an older export intact.</summary>
     public static void Write(AppConfig config, string path)
     {
-        var used = Flatten(config.Connections).OfType<RdpConnection>().Select(c => c.AccountId).ToHashSet();
+        var used = Flatten(config.Connections).OfType<RdpConnection>().Select(c => c.AccountId)
+            .Concat(Folders(config.Connections).Select(f => f.Rdp?.AccountId)).ToHashSet();
         var file = new ConnectionExport
         {
             Format = FormatName,
@@ -58,6 +59,9 @@ public sealed class ConnectionExport
             throw;
         }
     }
+
+    private static IEnumerable<FolderNode> Folders(IEnumerable<ConnectionNode> nodes) =>
+        nodes.OfType<FolderNode>().SelectMany(f => Folders(f.Children).Prepend(f));
 
     public static IEnumerable<ConnectionNode> Flatten(IEnumerable<ConnectionNode> nodes) =>
         nodes.SelectMany(n => n is FolderNode f ? Flatten(f.Children) : [n]);
@@ -162,27 +166,49 @@ public static class ConnectionImporter
     /// <param name="ownList">
     /// The user says this is their own list. Only then may it use saved accounts, Passbolt or the Windows sign-in,
     /// and share drives, printers or the clipboard. Otherwise every connection asks for its sign-in and shares
-    /// nothing, whatever the user's defaults are: a list from someone else must not be able to get a saved
+    /// nothing, whatever the user's defaults are, its folders keep only their names, and nothing follows the folder it
+    /// is put into: a list from someone else must not be able to get a saved
     /// password sent to a server of their choice, or this PC's drives opened to it.
     /// </param>
     public static FolderNode Add(AppConfig config, ImportSource source, IEnumerable<ConnectionNode> chosen, bool ownList)
     {
         var folder = new FolderNode($"Imported from {source.Name}");
-        foreach (var node in chosen) folder.Children.Add(Convert(node));
+        foreach (var node in chosen) folder.Children.Add(Convert(node, []));
         config.Connections.Add(folder);
         return folder;
 
-        ConnectionNode Convert(ConnectionNode node)
+        ConnectionNode Convert(ConnectionNode node, IReadOnlyList<FolderNode> path)
         {
             if (node is FolderNode group)
             {
                 var copy = new FolderNode(group.Name);
-                foreach (var child in group.Children) copy.Children.Add(Convert(child));
+                if (ownList)
+                {
+                    (copy.Environment, copy.Rdp, copy.Ssh) = (group.Environment, group.Rdp?.Copy(), group.Ssh?.Copy());
+                    if (copy.Rdp is { SignIn: RdpSignIn.Account } settings)
+                    {
+                        // Without its account in the file it asks: setting nothing would let an outer folder's sign-in through.
+                        var account = source.Accounts.FirstOrDefault(a => a.Id == settings.AccountId);
+                        settings.AccountId = account == null ? null : (Existing(config, account) ?? AddAccount(account)).Id;
+                        if (account == null) settings.SignIn = RdpSignIn.Ask;
+                    }
+                }
+                foreach (var child in group.Children) copy.Children.Add(Convert(child, [group, .. path]));
                 return copy;
             }
             var clone = NodeCloner.Clone(node); // a new id: the original may already be in the list
+            clone.IsFavorite = ownList && node.IsFavorite;
+            if (clone is CredentialConnection connection && !ownList)
+            {
+                // Follows no folder, but keeps the port it had: the one the preview shows.
+                var used = FolderDefaults.Resolve((CredentialConnection)node, path);
+                if (connection is RdpConnection r) r.Port = ((RdpConnection)used).Port;
+                else ((SshConnection)connection).Port = ((SshConnection)used).Port;
+                (connection.InheritSignIn, connection.InheritPort) = (false, false);
+            }
             if (clone is RdpConnection rdp) SetUp(rdp);
-            else if (clone is SshConnection ssh && !ownList) (ssh.PassboltResourceId, ssh.AskForCredentials) = (null, true);
+            else if (clone is SshConnection ssh && !ownList) 
+                (ssh.PassboltResourceId, ssh.KeyFile, ssh.KeyPassphraseResourceId, ssh.AskForCredentials) = (null, null, null, true);
             return clone;
         }
 
@@ -193,9 +219,10 @@ public static class ConnectionImporter
             {
                 rdp.SetSignIn(RdpSignIn.Ask); // not Automatic: that searches Passbolt and uses the default account
                 (rdp.Username, rdp.Domain) = (account?.Username, account?.Domain);
-                (rdp.RedirectClipboard, rdp.RedirectDrives, rdp.RedirectPrinters) = (false, false, false);
+                (rdp.RedirectClipboard, rdp.RedirectDrives, rdp.RedirectPrinters, rdp.InheritSharing) = (false, false, false, false);
                 return;
             }
+            if (rdp.InheritSignIn) return; // the folder's account was set up with the folder
             if (rdp.SignIn == RdpSignIn.Account && account == null) rdp.SetSignIn(RdpSignIn.Automatic); // its account is not in the file
             else if (rdp.SignIn is RdpSignIn.Account or RdpSignIn.Automatic && account != null)
                 UseAccount(rdp, Existing(config, account) ?? AddAccount(account));
@@ -236,28 +263,35 @@ public static class ConnectionImporter
     }
 
     /// <summary>
-    /// The user's existing accounts that <paramref name="chosen"/> would sign in with as their own list, each with
-    /// the servers that would get its password. Shown before importing.
+    /// What <paramref name="chosen"/> would send as the user's own list, for the question before importing: their existing
+    /// accounts with the servers that get each password, and the servers that get the password of a Passbolt entry
+    /// named in the file. Taken from a trial import, so it is what really happens.
     /// </summary>
-    public static IReadOnlyList<(CredentialAccount Account, IReadOnlyList<string> Servers)> ReusedAccounts(
-        AppConfig config, ImportSource source, IEnumerable<ConnectionNode> chosen)
+    public static (IReadOnlyList<(CredentialAccount Account, IReadOnlyList<string> Servers)> Accounts, IReadOnlyList<string> PinnedEntries)
+        StoredSignIns(AppConfig config, ImportSource source, IEnumerable<ConnectionNode> chosen)
     {
-        // Thousands of connections usually share a few usernames: look each one up once.
-        var known = new Dictionary<(string, string?, string?), CredentialAccount?>();
-        CredentialAccount? Lookup(RdpConnection rdp)
+        var trial = new AppConfig { Accounts = new(config.Accounts) };
+        var folder = Add(trial, source, chosen, ownList: true);
+        var accounts = new Dictionary<CredentialAccount, List<string>>();
+        var pinned = new List<string>();
+        foreach (var (node, path) in FolderDefaults.Walk(folder.Children))
         {
-            if (AccountFor(source, rdp) is not { } wanted) return null;
-            var key = (wanted.Username, wanted.Domain, wanted.PassboltResourceId);
-            if (!known.TryGetValue(key, out var match)) known[key] = match = Existing(config, wanted);
-            return match;
+            if (node is not CredentialConnection connection) continue;
+            var used = FolderDefaults.Resolve(connection, path);
+            if (used is RdpConnection { SignIn: RdpSignIn.Account } rdp && trial.FindAccount(rdp.AccountId) is { } account)
+            {
+                if (config.Accounts.Contains(account))
+                {
+                    if (!accounts.TryGetValue(account, out var servers)) accounts[account] = servers = [];
+                    servers.Add(FolderDefaults.ServerOf(used));
+                }
+                else if (!string.IsNullOrWhiteSpace(account.PassboltResourceId)) pinned.Add(FolderDefaults.ServerOf(used));
+            }
+            else if (used is RdpConnection { SignIn: RdpSignIn.Passbolt } or
+                     SshConnection { AskForCredentials: false, KeyFile: null, PassboltResourceId.Length: > 0 })
+                pinned.Add(FolderDefaults.ServerOf(used));
         }
-
-        return ConnectionExport.Flatten(chosen).OfType<RdpConnection>()
-            .Where(rdp => rdp.SignIn is RdpSignIn.Account or RdpSignIn.Automatic)
-            .Select(rdp => (Account: Lookup(rdp), Server: $"{rdp.Host}:{rdp.Port}"))
-            .Where(x => x.Account != null)
-            .GroupBy(x => x.Account!)
-            .Select(g => (g.Key, (IReadOnlyList<string>)g.Select(x => x.Server).Distinct(StringComparer.OrdinalIgnoreCase).ToList()))
-            .ToList();
+        static IReadOnlyList<string> Once(IEnumerable<string> servers) => servers.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return (accounts.Select(a => (a.Key, Once(a.Value))).ToList(), Once(pinned));
     }
 }

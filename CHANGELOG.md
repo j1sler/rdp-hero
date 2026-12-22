@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.3.0 (prototype) - 2026-12-22
+
+### Security
+
+- **Importing a list could save a password.** Addresses like `user:password@server` in an imported list ended up in
+  `config.json`, password included. RDP Hero now drops the password while reading, and removes one that 0.2.0 saved. If you
+  imported such a list with 0.2.0, delete old exports and backups and change that password.
+  Advisory: [GHSA-m4hf-7j3m-25m2](https://github.com/j1sler/rdp-hero/security/advisories/GHSA-m4hf-7j3m-25m2).
+
+### New
+
+- Folder defaults: connections can take their sign-in, port and sharing settings from the folder they are in. The editor
+  shows where a value comes from. RDP Hero asks before a changed or moved folder sends a stored sign-in to other servers.
+- Quick connect: type `srv01`, `srv01:3390` or `ssh alice@srv01` into the search box (Ctrl+K). Nothing is saved unless you
+  choose Save on the tab. Favourites and recent connections are above the tree.
+- SSH keys: sign in with a private key file (OpenSSH, PEM or PuTTY). RDP Hero saves the path only and asks for the
+  passphrase, or takes it from Passbolt.
+- Reconnect: a session the network dropped comes back when the server answers again. "Connect when back" waits for a server
+  that restarts. RDP Hero never signs in by itself after it locked, and never repeats a refused sign-in.
+- Environments: mark folders as Production, Test or Lab. Production sessions have a red frame, always ask before closing
+  or pasting line breaks into a terminal, and share drives only when the connection itself says so.
+- Passbolt v5 entries encrypted with the organisation's shared key can be read.
+- A test puts marked secrets through every kind of sign-in and checks that none reaches the disk.
+
+### Fixed
+
+- A `config.json` edited by hand no longer crashes the start when it has empty entries or duplicate ids.
+- The import preview shows every server that would get a stored sign-in, including those that use Passbolt entries from
+  the file.
+- An impossible port in an RDP Hero export is no longer replaced by the usual one.
+- RDP sessions notice a dead network after about 25 seconds, also when nothing is typed.
+
+[docs/REVIEW-0.3.0.md](docs/REVIEW-0.3.0.md) lists everything found in testing and review before the release, with the fixes.
+
 ## 0.2.0 (prototype) - 2026-12-22
 
 - RDP servers are checked before anything about you is sent: RDP Hero verifies the certificate on a connection of its

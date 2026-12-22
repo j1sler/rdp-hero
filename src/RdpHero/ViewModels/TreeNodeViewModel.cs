@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using RdpHero.Models;
+using RdpHero.Services;
 
 namespace RdpHero.ViewModels;
 
@@ -29,6 +30,12 @@ public sealed class TreeNodeViewModel : INotifyPropertyChanged
     }
 
     public string Name => Node.Name;
+
+    /// <summary>What the server or folder is used for, inherited or its own.</summary>
+    public HostEnvironment Environment { get; init; }
+
+    /// <summary>Its name, on the folder that sets it.</summary>
+    public string EnvironmentLabel => Node is FolderNode { Environment: not HostEnvironment.None } folder ? folder.Environment.ToString() : "";
 
     public bool IsFolder => Node is FolderNode;
 
@@ -82,10 +89,11 @@ public static class TreeFilter
         string? query,
         ExpansionTracker expansion)
     {
+        var hosts = FolderDefaults.HostEnvironments(nodes);
         var result = new List<TreeNodeViewModel>();
         foreach (var node in nodes)
         {
-            var wrapped = Wrap(node, query, expansion);
+            var wrapped = Wrap(node, query, expansion, [], hosts);
             if (wrapped != null)
             {
                 result.Add(wrapped);
@@ -95,14 +103,16 @@ public static class TreeFilter
         return result;
     }
 
-    private static TreeNodeViewModel? Wrap(ConnectionNode node, string? query, ExpansionTracker expansion)
+    private static TreeNodeViewModel? Wrap(ConnectionNode node, string? query, ExpansionTracker expansion,
+        IReadOnlyList<FolderNode> path, IReadOnlyDictionary<string, HostEnvironment> hosts)
     {
         if (node is FolderNode folder)
         {
+            path = [folder, .. path];
             var childWrappers = new List<TreeNodeViewModel>();
             foreach (var child in folder.Children)
             {
-                var wrapped = Wrap(child, query, expansion);
+                var wrapped = Wrap(child, query, expansion, path, hosts);
                 if (wrapped != null)
                 {
                     childWrappers.Add(wrapped);
@@ -115,7 +125,7 @@ public static class TreeFilter
                 return null;
             }
 
-            var wrapper = new TreeNodeViewModel(folder);
+            var wrapper = new TreeNodeViewModel(folder) { Environment = FolderDefaults.EnvironmentOf(path) };
             foreach (var child in childWrappers)
             {
                 wrapper.Children.Add(child);
@@ -131,7 +141,7 @@ public static class TreeFilter
             return null;
         }
 
-        return new TreeNodeViewModel(node);
+        return new TreeNodeViewModel(node) { Environment = FolderDefaults.EnvironmentOf(node, path, hosts) };
     }
 
     private static bool Matches(ConnectionNode node, string? query)

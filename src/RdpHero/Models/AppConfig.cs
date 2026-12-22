@@ -42,6 +42,14 @@ public sealed class AppConfig
     /// </summary>
     public Dictionary<string, string> AcceptedRdpCertificates { get; set; } = new();
 
+    private List<string> _passphraseEntries = new();
+
+    /// <summary>
+    /// Ids of Passbolt entries that hold, or once held, the passphrase of a key file. Automatic sign-in never takes one
+    /// of them for a password, also after the connection that used it is gone.
+    /// </summary>
+    public List<string> PassphraseEntries { get => _passphraseEntries; set => _passphraseEntries = value ?? new(); }
+
     public CredentialAccount? FindAccount(Guid? id) =>
         id == null ? null : Accounts.FirstOrDefault(account => account.Id == id);
 }
@@ -98,4 +106,15 @@ public sealed class UiSettings
 
     /// <summary>Ask before a tab or the window with a connected session closes.</summary>
     public bool ConfirmClose { get; set; } = true;
+
+    /// <summary>Connect again by itself after the network dropped a session.</summary>
+    public bool AutoReconnect { get; set; } = true;
+
+    private List<Guid> _recentConnections = new();
+
+    /// <summary>Show the connections opened last above the tree. Off also forgets them.</summary>
+    public bool ShowRecent { get; set; } = true;
+
+    /// <summary>Ids of saved connections, latest first. Quick connections are never listed.</summary>
+    public List<Guid> RecentConnections { get => _recentConnections; set => _recentConnections = value ?? new(); }
 }

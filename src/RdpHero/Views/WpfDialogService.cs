@@ -16,8 +16,9 @@ public sealed class WpfDialogService : IDialogService
     /// <summary>Gives the connection editor access to saved accounts and Passbolt search.</summary>
     public void Attach(AppServices services) => _services = services;
 
-    public ConnectionNode? EditConnection(ConnectionNode node) =>
-        ConnectionEditDialog.Show(CurrentOwner, node, _services);
+    public ConnectionNode? EditConnection(ConnectionNode node, IReadOnlyList<FolderNode> folders) => node is FolderNode folder
+        ? FolderEditDialog.Show(CurrentOwner, folder, folders, _services?.Config ?? new AppConfig())
+        : ConnectionEditDialog.Show(CurrentOwner, node, _services, folders);
 
     public ManualCredential? PromptCredential(string title, string message, string username, bool usernameEditable) =>
         CredentialPromptDialog.Show(CurrentOwner, title, message, username, usernameEditable);

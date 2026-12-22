@@ -10,6 +10,8 @@
             <Button Style="{StaticResource Capsule}" DockPanel.Dock="Right" x:Name="DetachButton" Content="Detach" Click="Detach" IsEnabled="False"
                     Margin="0,0,6,0" ToolTip="Move this session into its own window, e.g. on another monitor"/>
             <Button Style="{StaticResource Capsule}" DockPanel.Dock="Right" x:Name="ConnectButton" Content="Connect" Click="Connect" Margin="4,0,6,0"/>
+            <Button Style="{StaticResource Capsule}" DockPanel.Dock="Right" x:Name="WaitButton" Content="Connect when back" Click="WaitForServer"
+                    Margin="4,0,0,0" Visibility="Collapsed" ToolTip="For a server that restarts: waits until it answers again, then connects"/>
             <TextBlock Name="StatusText" Foreground="#EDF6FF" VerticalAlignment="Center" TextWrapping="Wrap" />
         </DockPanel>
         <Grid Name="Display" Background="#090F19">

@@ -50,9 +50,25 @@ public sealed class LoginService
     public bool PassboltConfigured =>
         _config.Passbolt.KeyImported && PassboltBootstrap.IsValidServerUrl(_config.Passbolt.ServerUrl ?? "");
 
-    /// <summary>Returns null when the user cancels a prompt or RDP Hero locks meanwhile.</summary>
-    public Task<SignInResult?> GetRdpSignInAsync(RdpConnection connection, Action<string> status, CancellationToken ct) =>
-        UnlessLocked(ResolveRdpAsync(connection, status, ct), _cache.Generation);
+    /// <summary>
+    /// Returns null when the user cancels a prompt or RDP Hero locks meanwhile. With <paramref name="quiet"/> it
+    /// throws <see cref="UserNeededException"/> instead of asking anything.
+    /// </summary>
+    public Task<SignInResult?> GetRdpSignInAsync(RdpConnection connection, Action<string> status, CancellationToken ct, bool quiet = false) =>
+        UnlessLocked(ResolveRdpAsync(connection, status, ct, quiet), _cache.Generation);
+
+    private static void AskOnlyIfAllowed(bool quiet)
+    {
+        if (quiet) throw new UserNeededException();
+    }
+
+    /// <summary>Unlocking asks for the passphrase.</summary>
+    private Task<bool> UnlockAsync(bool quiet, CancellationToken ct)
+    {
+        // Quiet: use the open session and stay out of the setup guide, which can ask for files and addresses.
+        if (quiet) return _passbolt.IsUnlocked ? Task.FromResult(true) : throw new UserNeededException();
+        return _bootstrap.EnsureReadyAsync(ct);
+    }
 
     // A lock can land between the last check inside and the caller's continuation: drop the result then.
     private async Task<SignInResult?> UnlessLocked(Task<SignInResult?> signIn, int generation)
@@ -63,33 +79,33 @@ public sealed class LoginService
         return null;
     }
 
-    private async Task<SignInResult?> ResolveRdpAsync(RdpConnection connection, Action<string> status, CancellationToken ct)
+    private async Task<SignInResult?> ResolveRdpAsync(RdpConnection connection, Action<string> status, CancellationToken ct, bool quiet)
     {
         switch (connection.SignIn)
         {
             case RdpSignIn.Passbolt:
                 return await FromPassbolt(connection.PassboltResourceId!, connection.Username, connection.Domain,
-                    "Passbolt", status, ct);
+                    "Passbolt", status, ct, quiet);
             case RdpSignIn.Account:
                 var account = _config.FindAccount(connection.AccountId) ?? throw new InvalidOperationException(
                     "The saved account for this connection was removed. Edit the connection to pick another one.");
-                return await FromAccount(account, status, ct);
+                return await FromAccount(account, status, ct, quiet);
             case RdpSignIn.Ask:
-                return Prompt(Describe(connection.Name, connection.Host, connection.Port), connection.Username, connection.Domain);
+                return Prompt(Describe(connection.Name, connection.Host, connection.Port), connection.Username, connection.Domain, quiet);
             case RdpSignIn.Automatic:
-                var outcome = await FindMatchAsync(connection.Id, "rdp", connection.Host, connection.Port, connection.Name, status, ct);
+                var outcome = await FindMatchAsync(connection.Id, "rdp", connection.Host, connection.Port, connection.Name, status, ct, quiet);
                 if (outcome.Cancelled) return null;
                 if (outcome.Match is { } match)
                     return await FromPassbolt(match.ResourceId, connection.Username ?? NullIfEmpty(match.Username),
-                        connection.Domain, $"Passbolt: {match.Name}", status, ct);
+                        connection.Domain, $"Passbolt: {match.Name}", status, ct, quiet);
                 if (_config.FindAccount(_config.DefaultAccountId) is { } fallback)
                 {
                     int generation = _cache.Generation;
-                    bool allowed = AllowDefaultAccount(fallback, connection.Host, connection.Port);
+                    bool allowed = AllowDefaultAccount(fallback, connection.Host, connection.Port, quiet);
                     if (_cache.Generation != generation) return null;
-                    if (allowed) return await FromAccount(fallback, status, ct);
+                    if (allowed) return await FromAccount(fallback, status, ct, quiet);
                 }
-                return Prompt(Describe(connection.Name, connection.Host, connection.Port), connection.Username, connection.Domain);
+                return Prompt(Describe(connection.Name, connection.Host, connection.Port), connection.Username, connection.Domain, quiet);
             default:
                 throw new InvalidOperationException("Windows authentication does not use a password.");
         }
@@ -100,11 +116,12 @@ public sealed class LoginService
     /// user agreed once. The answer is remembered for this account, host and port, and only as long as the
     /// account keeps its username, domain and Passbolt entry.
     /// </summary>
-    private bool AllowDefaultAccount(CredentialAccount account, string host, int port)
+    private bool AllowDefaultAccount(CredentialAccount account, string host, int port, bool quiet)
     {
         string server = $"{ResourceMatcher.NormalizeHost(host)}:{port}";
         string entry = $"{AccountFingerprint(account)}@{server}";
         if (_config.DefaultAccountServers.Contains(entry, StringComparer.OrdinalIgnoreCase)) return true;
+        AskOnlyIfAllowed(quiet);
         if (!_dialogs.Confirm("Use the default account?",
             $"No Passbolt entry was found for {server}.\n\nSign in with your default account {account.LoginName}? " +
             "Its password is sent to this server. RDP Hero remembers a Yes for this server.\n\n" +
@@ -128,8 +145,12 @@ public sealed class LoginService
     /// host and port are unchanged or the user picked another credential in the same edit. Automatic
     /// sign-in is not listed: it looks up the new host itself and asks before using the default account.
     /// </summary>
-    public static string? CredentialKeptForNewServer(ConnectionNode original, ConnectionNode edited, AppConfig config)
+    /// <param name="folders">Folders the connection is in, for what it inherits.</param>
+    public static string? CredentialKeptForNewServer(ConnectionNode original, ConnectionNode edited, AppConfig config,
+        IReadOnlyList<FolderNode>? folders = null)
     {
+        if (original is CredentialConnection a && edited is CredentialConnection b)
+            (original, edited) = (FolderDefaults.Resolve(a, folders ?? []), FolderDefaults.Resolve(b, folders ?? []));
         static bool Moved(string oldHost, int oldPort, string newHost, int newPort) =>
             !string.IsNullOrWhiteSpace(oldHost) &&
             (oldPort != newPort || !string.Equals(oldHost.Trim(), newHost.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -144,7 +165,8 @@ public sealed class LoginService
                 if (now.SignIn == RdpSignIn.Account && was.AccountId == now.AccountId)
                     return $"the saved account {config.FindAccount(now.AccountId)?.LoginName}".TrimEnd();
                 return null;
-            case (SshConnection, SshConnection { AskForCredentials: true }):
+            // A key file: the server learns the public key, never the private one or its passphrase.
+            case (SshConnection, SshConnection { AskForCredentials: true } or SshConnection { KeyFile: not null }):
                 return null;
             case (SshConnection was, SshConnection now) when Moved(was.Host, was.Port, now.Host, now.Port) &&
                                                             SameEntry(was.PassboltResourceId, now.PassboltResourceId):
@@ -158,27 +180,92 @@ public sealed class LoginService
     /// SSH: fixed Passbolt resource, else a Passbolt match, else a prompt. Null when cancelled or when
     /// RDP Hero locks meanwhile.
     /// </summary>
-    public async Task<ManualCredential?> GetSshCredentialAsync(SshConnection connection, Action<string> status, CancellationToken ct)
+    public async Task<ManualCredential?> GetSshCredentialAsync(SshConnection connection, Action<string> status, CancellationToken ct,
+        bool quiet = false)
     {
-        var result = await UnlessLocked(ResolveSshAsync(connection, status, ct), _cache.Generation);
+        int generation = _cache.Generation;
+        if (connection is { KeyFile: not null, AskForCredentials: false })
+        {
+            var key = await OpenKeyAsync(connection, status, ct, quiet);
+            if (key == null || _cache.Generation == generation) return key;
+            key.Dispose();
+            return null;
+        }
+        var result = await UnlessLocked(ResolveSshAsync(connection, status, ct, quiet), generation);
         // SSH takes "DOMAIN\user" as one name (Windows OpenSSH accepts it); keep the domain if there is one.
         return result == null ? null : new ManualCredential(result.LoginName, result.Password);
     }
 
-    private async Task<SignInResult?> ResolveSshAsync(SshConnection connection, Action<string> status, CancellationToken ct)
+    /// <summary>
+    /// Reads the key file for this one sign-in. The passphrase comes from the pinned Passbolt entry or a prompt; neither it
+    /// nor the key is kept.
+    /// </summary>
+    private async Task<ManualCredential?> OpenKeyAsync(SshConnection connection, Action<string> status, CancellationToken ct, bool quiet)
+    {
+        string path = connection.KeyFile!;
+        string? username = NullIfEmpty(connection.Username);
+        bool pinned = Guid.TryParse(connection.KeyPassphraseResourceId, out _);
+        int generation = _cache.Generation;
+        var key = await Task.Run(() => Ssh.SshKeyFile.Open(path, null), ct);
+        bool open = key != null;
+        bool Stopped() => _cache.Generation != generation || ct.IsCancellationRequested; // locked: no prompt after that
+        try
+        {
+            if (Stopped()) return Cancelled();
+            if (pinned && (key == null || username == null))
+            {
+                var stored = await FromPassbolt(connection.KeyPassphraseResourceId!, username, null, "Passbolt", status, ct, quiet);
+                using var passphrase = stored.Password;
+                username ??= stored.LoginName;
+                if (Stopped()) return Cancelled();
+                key ??= await Task.Run(() => Ssh.SshKeyFile.Open(path, passphrase), ct);
+                if (Stopped()) return Cancelled();
+            }
+            string target = Describe(connection.Name, connection.Host, connection.Port);
+            if (username == null)
+            {
+                AskOnlyIfAllowed(quiet);
+                username = NullIfEmpty(_dialogs.Input("Sign in", $"Username for {target}:", ""))?.Trim();
+                if (username == null || Stopped()) return Cancelled();
+            }
+            if (key == null)
+            {
+                AskOnlyIfAllowed(quiet);
+                using var typed = _dialogs.PromptPassphrase("SSH key",
+                    $"Passphrase of the key file {System.IO.Path.GetFileName(path)}, to sign in to {target}. Not saved.");
+                if (typed == null || Stopped()) return Cancelled();
+                key = await Task.Run(() => Ssh.SshKeyFile.Open(path, typed), ct);
+            }
+            if (key == null) throw new Ssh.SshKeyException("The key file could not be opened.");
+            return new ManualCredential(username, new SecretValue("")) { Key = key, KeyIsUnprotected = open };
+        }
+        catch
+        {
+            key?.Dispose();
+            throw;
+        }
+
+        ManualCredential? Cancelled()
+        {
+            key?.Dispose();
+            return null;
+        }
+    }
+
+    private async Task<SignInResult?> ResolveSshAsync(SshConnection connection, Action<string> status, CancellationToken ct, bool quiet)
     {
         SignInResult? result;
         if (connection.AskForCredentials)
-            result = Prompt(Describe(connection.Name, connection.Host, connection.Port), connection.Username, null, allowDomain: false);
+            result = Prompt(Describe(connection.Name, connection.Host, connection.Port), connection.Username, null, quiet, allowDomain: false);
         else if (Guid.TryParse(connection.PassboltResourceId, out _))
-            result = await FromPassbolt(connection.PassboltResourceId!, NullIfEmpty(connection.Username), null, "Passbolt", status, ct);
+            result = await FromPassbolt(connection.PassboltResourceId!, NullIfEmpty(connection.Username), null, "Passbolt", status, ct, quiet);
         else
         {
-            var outcome = await FindMatchAsync(connection.Id, "ssh", connection.Host, connection.Port, connection.Name, status, ct);
+            var outcome = await FindMatchAsync(connection.Id, "ssh", connection.Host, connection.Port, connection.Name, status, ct, quiet);
             if (outcome.Cancelled) return null;
             result = outcome.Match is { } match
-                ? await FromPassbolt(match.ResourceId, NullIfEmpty(connection.Username) ?? NullIfEmpty(match.Username), null, $"Passbolt: {match.Name}", status, ct)
-                : Prompt(Describe(connection.Name, connection.Host, connection.Port), connection.Username, null, allowDomain: false);
+                ? await FromPassbolt(match.ResourceId, NullIfEmpty(connection.Username) ?? NullIfEmpty(match.Username), null, $"Passbolt: {match.Name}", status, ct, quiet)
+                : Prompt(Describe(connection.Name, connection.Host, connection.Port), connection.Username, null, quiet, allowDomain: false);
         }
         return result;
     }
@@ -196,18 +283,21 @@ public sealed class LoginService
     /// unlocked session. <see cref="MatchOutcome.Cancelled"/> means the user stopped the connection.
     /// </summary>
     public async Task<MatchOutcome> FindMatchAsync(Guid connectionId, string protocol, string host, int port, string? name,
-        Action<string> status, CancellationToken ct)
+        Action<string> status, CancellationToken ct, bool quiet = false)
     {
         if (!PassboltConfigured) return MatchOutcome.None;
         status("Unlocking Passbolt...");
         int unlockGeneration = _cache.Generation;
-        if (!await _bootstrap.EnsureReadyAsync(ct))
+        if (!await UnlockAsync(quiet, ct))
         {
             // A lock closed the passphrase prompt: stop this attempt instead of falling back.
             return _cache.Generation != unlockGeneration ? MatchOutcome.Cancel : MatchOutcome.None;
         }
         status($"Searching Passbolt for {host}...");
         var search = await _passbolt.SearchAsync(host, name, protocol, port, ct);
+        // An entry that holds a key's passphrase is never a password for a server, whatever its URL says.
+        var passphrases = FolderDefaults.PassphraseEntries(_config);
+        search = search with { Matches = search.Matches.Where(m => !passphrases.Contains(m.ResourceId)).ToList() };
         var best = search.Best;
         if (best.Count == 0) return MatchOutcome.None;
         if (best.Count == 1 && best[0].Confident) return new MatchOutcome(best[0], false);
@@ -217,6 +307,7 @@ public sealed class LoginService
         string message = best.Count == 1
             ? $"The closest Passbolt entry for {target} is not a sure match. Use it only if it is the right account."
             : $"Several Passbolt entries match {target}. Pick the one to use until RDP Hero locks. Its password is sent to that server.";
+        AskOnlyIfAllowed(quiet);
         int generation = _cache.Generation;
         var picked = _dialogs.PickPassboltEntry($"Sign in to {name ?? host}", message, search.Matches, out bool cancelled);
         if (cancelled || _cache.Generation != generation) return MatchOutcome.Cancel; // a lock while it was open stops too
@@ -226,10 +317,10 @@ public sealed class LoginService
     }
 
     private async Task<SignInResult> FromPassbolt(string resourceId, string? username, string? domain, string source,
-        Action<string> status, CancellationToken ct)
+        Action<string> status, CancellationToken ct, bool quiet)
     {
         status("Unlocking Passbolt...");
-        if (!await _bootstrap.EnsureReadyAsync(ct)) throw new InvalidOperationException("Passbolt is locked.");
+        if (!await UnlockAsync(quiet, ct)) throw new InvalidOperationException("Passbolt is locked.");
         status("Fetching credential from Passbolt...");
         var credential = await _passbolt.GetCredentialAsync(resourceId, ct, username);
         // "LAB\labadmin" in Passbolt: send user and domain separately; a bare name takes the connection's domain.
@@ -237,16 +328,17 @@ public sealed class LoginService
         return new SignInResult(user, userDomain, credential.Password, source);
     }
 
-    private async Task<SignInResult?> FromAccount(CredentialAccount account, Action<string> status, CancellationToken ct)
+    private async Task<SignInResult?> FromAccount(CredentialAccount account, Action<string> status, CancellationToken ct, bool quiet)
     {
         if (Guid.TryParse(account.PassboltResourceId, out _))
         {
             var result = await FromPassbolt(account.PassboltResourceId!, account.Username, account.Domain,
-                account.DisplayName, status, ct);
+                account.DisplayName, status, ct, quiet);
             return result;
         }
         if (_cache.TryGetPassword(account.Id) is { } cached)
             return new SignInResult(account.Username, account.Domain, cached, account.DisplayName, account.Id);
+        AskOnlyIfAllowed(quiet);
         int generation = _cache.Generation;
         var typed = _dialogs.PromptCredential("Sign in",
             $"Password for {account.LoginName}. RDP Hero keeps it in memory until it locks.",
@@ -261,8 +353,9 @@ public sealed class LoginService
     private static string Describe(string name, string host, int port) =>
         string.Equals(name, host, StringComparison.OrdinalIgnoreCase) ? $"{host}:{port}" : $"{name} ({host}:{port})";
 
-    private SignInResult? Prompt(string target, string? username, string? domain, bool allowDomain = true)
+    private SignInResult? Prompt(string target, string? username, string? domain, bool quiet, bool allowDomain = true)
     {
+        AskOnlyIfAllowed(quiet);
         string prefill = string.IsNullOrEmpty(domain) || string.IsNullOrEmpty(username) ? username ?? "" : $"{domain}\\{username}";
         int generation = _cache.Generation;
         var typed = _dialogs.PromptCredential("Sign in", $"Credentials for {target}. Not saved.", prefill, usernameEditable: true);

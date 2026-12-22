@@ -66,6 +66,24 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public bool ConfirmClose { get => Ui.ConfirmClose; set => Change(() => Ui.ConfirmClose = value); }
 
+    public bool AutoReconnect { get => Ui.AutoReconnect; set => Change(() => Ui.AutoReconnect = value); }
+
+    public bool ShowRecent
+    {
+        get => Ui.ShowRecent;
+        set
+        {
+            Change(() =>
+            {
+                Ui.ShowRecent = value;
+                if (!value) Ui.RecentConnections.Clear();
+            });
+            ShowRecentChanged?.Invoke();
+        }
+    }
+
+    public Action? ShowRecentChanged { get; init; }
+
     [RelayCommand]
     private void ManageAccounts()
     {

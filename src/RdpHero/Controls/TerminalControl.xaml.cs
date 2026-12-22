@@ -42,6 +42,12 @@ public partial class TerminalControl : UserControl
     /// <summary>Look and clipboard behaviour. Set before <see cref="InitializeAsync()"/>; later changes apply at once.</summary>
     public TerminalSettings Settings { get; set; } = new();
 
+    /// <summary>
+    /// Name of the production server behind this terminal, null for others. Line breaks are then always asked
+    /// about, whatever the setting says, and the question names the server. Asked at each paste, because folders change.
+    /// </summary>
+    public Func<string?> GuardedServer { get; set; } = () => null;
+
     /// <summary>Asks before text with line breaks is pasted. Replaceable for tests.</summary>
     internal Func<string, bool>? ConfirmPaste { get; set; }
 
@@ -159,11 +165,13 @@ public partial class TerminalControl : UserControl
         try { text = ReadClipboard(); }
         catch (System.Runtime.InteropServices.ExternalException) { return; } // another program holds the clipboard
         if (text.Length is 0 or > MaxInputChars || _core == null) return;
-        if (Settings.WarnBeforeMultilinePaste && text.AsSpan().IndexOfAny('\r', '\n') >= 0)
+        string? production = GuardedServer();
+        if ((Settings.WarnBeforeMultilinePaste || production != null) && text.AsSpan().IndexOfAny('\r', '\n') >= 0)
         {
             int lines = text.TrimEnd('\r', '\n').ReplaceLineEndings("\n").Split('\n').Length;
             string message = (lines == 1 ? "The clipboard text ends with a line break." : $"The clipboard holds {lines} lines.") +
-                " The other side may run it right away.\n\nPaste it?";
+                " The other side may run it right away.\n\n" +
+                (production == null ? "Paste it?" : $"{production} is a PRODUCTION server. Paste it there?");
             bool agreed = ConfirmPaste?.Invoke(message) ??
                 (Window.GetWindow(this) is { } owner && ConfirmDialog.Show(owner, "Paste with line breaks?", message));
             if (!agreed) return;

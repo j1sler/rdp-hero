@@ -485,6 +485,36 @@ public sealed class PassboltSearchTests : IDisposable
     }
 
     [Fact]
+    public async Task AQuietSignInUsesTheOpenVaultAndStaysOutOfTheSetup()
+    {
+        _server.SecretPayload = """{"password":"from-passbolt"}""";
+        var connection = new SshConnection { Name = "Switch", Host = "10.0.0.2", Port = 22 };
+        await Assert.ThrowsAsync<UserNeededException>(() => _login.GetSshCredentialAsync(connection, _ => { }, default, quiet: true));
+        Assert.Equal(0, _dialogs.PassphrasePromptCount);
+        await _session.UnlockAsync();
+        new DpapiKeyStore(_dir.FullName).Delete(); // the setup guide would now ask for the key file
+        using (var credential = await _login.GetSshCredentialAsync(connection, _ => { }, default, quiet: true))
+            Assert.Equal("from-passbolt", credential!.Password.Expose());
+        Assert.Equal((0, 0), (_dialogs.PickFileCount, _dialogs.Notices.Count));
+    }
+
+    [Fact]
+    public async Task APassphraseEntryIsNeverUsedAsAPassword()
+    {
+        // Its URL names this very server, but another connection uses it for a key's passphrase.
+        _config.Connections.Add(new FolderNode("f") { Ssh = new() { KeyPassphraseResourceId = "33333333-3333-3333-3333-333333333333" } });
+        _dialogs.CredentialPassword = "typed";
+        using var credential = await _login.GetSshCredentialAsync(new SshConnection { Host = "10.0.0.2", Port = 22 }, _ => { }, default);
+        Assert.Equal("typed", credential!.Password.Expose());
+        // Still true after that connection is gone.
+        _config.PassphraseEntries = [.. FolderDefaults.PassphraseEntries(_config)]; // what saving does
+        _config.Connections.Clear();
+        using var again = await _login.GetSshCredentialAsync(new SshConnection { Host = "10.0.0.2", Port = 22 }, _ => { }, default);
+        Assert.Equal("typed", again!.Password.Expose());
+        Assert.DoesNotContain(_handler.Requests, r => r.RequestUri!.AbsolutePath.StartsWith("/secrets/", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task PassboltDomainUsernamesAreSplitForRdpAndKeptForSsh()
     {
         _server.SecretPayload = """{"username":"LAB\\netadmin","password":"pw"}"""; // JSON-escaped backslash

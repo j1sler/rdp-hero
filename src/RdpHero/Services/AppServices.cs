@@ -9,8 +9,11 @@ namespace RdpHero.Services;
 /// </summary>
 public interface IDialogService
 {
-    /// <summary>Connection edit dialog. Returns the edited clone, or null when cancelled.</summary>
-    ConnectionNode? EditConnection(ConnectionNode node);
+    /// <summary>
+    /// Edit dialog for a connection or folder. Returns the edited clone, or null when cancelled.
+    /// <paramref name="folders"/> are the folders around it, innermost first, for what it inherits.
+    /// </summary>
+    ConnectionNode? EditConnection(ConnectionNode node, IReadOnlyList<FolderNode> folders);
 
     /// <summary>Simple single-line text input (rename etc.). Returns null when cancelled.</summary>
     string? Input(string title, string prompt, string initialValue);
@@ -53,7 +56,24 @@ public interface IDialogService
     void ManageAccounts(AppConfig config);
 }
 
-public sealed record ManualCredential(string Username, SecretValue Password);
+/// <summary>What one sign-in sends. The caller owns it: dispose it when the sign-in is over.</summary>
+public sealed record ManualCredential(string Username, SecretValue Password) : IDisposable
+{
+    /// <summary>SSH: sign in with this key; <see cref="Password"/> is empty and not sent.</summary>
+    public Renci.SshNet.PrivateKeyFile? Key { get; init; }
+
+    /// <summary>The key file has no passphrase.</summary>
+    public bool KeyIsUnprotected { get; init; }
+
+    public void Dispose()
+    {
+        Password.Dispose();
+        Key?.Dispose();
+    }
+
+    // The record's own text would list the members.
+    public override string ToString() => "[redacted]";
+}
 
 /// <summary>
 /// Composition root: everything that needs to be reachable from view models
@@ -105,6 +125,29 @@ public sealed class AppServices
     /// <summary>Checks an RDP server's certificate before anything about the user is sent.</summary>
     public RdpTrustService RdpTrust { get; }
 
+    /// <summary>The connection as it is used: with everything it takes from its folders filled in.</summary>
+    public T Effective<T>(T connection) where T : CredentialConnection
+    {
+        var used = FolderDefaults.Resolve(connection, FolderDefaults.PathOf(Config.Connections, connection));
+        // Production by its host: inherited drive sharing is off there as well.
+        if (used is RdpConnection rdp && connection is RdpConnection { InheritSharing: true } &&
+            EnvironmentOf(connection) == HostEnvironment.Production) rdp.RedirectDrives = false;
+        return used;
+    }
+
+    /// <summary>
+    /// What the server behind a connection is used for: what its folders say, or what any saved connection to the same
+    /// host counts as if that is stricter. That covers quick connections, which are in no folder.
+    /// </summary>
+    /// <param name="live">Its running session, which keeps the guards it started with and those its server got since.</param>
+    public HostEnvironment EnvironmentOf(ConnectionNode connection, Views.LiveServer? live = null)
+    {
+        var hosts = FolderDefaults.HostEnvironments(Config.Connections);
+        var environment = FolderDefaults.EnvironmentOf(connection, FolderDefaults.PathOf(Config.Connections, connection), hosts);
+        if (live == null) return environment;
+        return new[] { environment, live.Environment, hosts.GetValueOrDefault(FolderDefaults.HostKey(live.Host)) }.Max();
+    }
+
     /// <summary>
     /// True while any secret is held: an unlocked Passbolt session, typed passwords or a sign-in under way.
     /// </summary>
@@ -155,6 +198,7 @@ public sealed class AppServices
     {
         try
         {
+            Config.PassphraseEntries = FolderDefaults.PassphraseEntries(Config).Order(StringComparer.Ordinal).ToList();
             ConfigService.Save(Config);
         }
         catch (Exception ex)

@@ -34,7 +34,8 @@ You should get a first reply within 14 days. This is a free, volunteer project, 
 - Before an RDP sign-in, RDP Hero verifies the server's certificate. If Windows cannot verify it, you decide, with No as
   the default; the answer counts for that exact certificate only. Certificates that Windows reports as
   revoked are always refused. If a revocation list cannot be reached, that alone does not count against the certificate.
-- Passwords in files of other programs are skipped, never imported. Unless you say a list is your own, each of its
+- Passwords in files of other programs are skipped, never imported, also when they are part of an address
+  (`user:password@server`; 0.2.0 [saved those](docs/REVIEW-0.3.0.md#affects-020)). Unless you say a list is your own, each of its
   connections asks for a username and password, names the server it goes to, and shares no drives, printers or
   clipboard. It never uses saved accounts, Passbolt or your Windows sign-in.
 - RDP requires NLA/CredSSP and strict server authentication. A test drives the real Windows control against a
@@ -42,6 +43,16 @@ You should get a first reply within 14 days. This is a free, volunteer project, 
 - Terminal output, terminal messages, Passbolt responses and decompressed OpenPGP data have size limits.
 - Logs identify a connection by a short id and contain no hostnames, usernames, Passbolt ids or source paths.
 - The Passbolt server key fingerprint is pinned on first use.
+- For SSH keys RDP Hero saves the path of the key file only. It reads the file for each sign-in and keeps neither the key
+  nor its passphrase. Paths like `\\server\share` are refused, because opening one makes Windows sign in to that server.
+  A key on a drive you mapped yourself works; reading it can make Windows sign in to that file server. The Passbolt entry
+  of a passphrase has its own field and is never picked as a password.
+- Changing a folder or moving a connection asks first when servers would get a stored sign-in they did not get before.
+- Reconnecting by itself uses only what is unlocked at that moment. It never opens a prompt, never runs once RDP Hero locked
+  since you connected or the connection was edited, never repeats a refused sign-in, and stops after five attempts
+  without a stable session.
+- `NoStoredSecretsTests` sends marked secrets through every kind of sign-in and searches everything RDP Hero wrote. It also
+  lists every property that may be saved, so a new one cannot slip in unnoticed.
 
 See [docs/PROGRESS.md](docs/PROGRESS.md#hard-security-rules-non-negotiable) for the full list and the known limits.
 
@@ -54,6 +65,17 @@ See [docs/PROGRESS.md](docs/PROGRESS.md#hard-security-rules-non-negotiable) for 
   connection of its own. That stops fake servers, but not an attacker who controls the network path, lets the check
   reach the real server and then takes over the next connection. They could collect an NTLM response and try to guess
   the password offline. Use strong passwords, trusted networks, or Kerberos / Remote Credential Guard.
+- The one secret on disk is your Passbolt private key, if you set up Passbolt. It keeps its own passphrase and is
+  encrypted with Windows DPAPI for your user account. The passphrase is never saved.
+- Passbolt's shared metadata keys are checked against the server address and the listed fingerprint, but not for who signed
+  them. As with plain metadata, a compromised Passbolt server could change names and URLs of entries, and so steer which of
+  your servers gets a password. It can also swap the encrypted secrets between entries. RDP Hero does not ask when an
+  entry's URL starts to match another of your servers. The certificate check and the SSH host keys still limit it to
+  servers you trust.
+- Choosing a server that Passbolt suggests copies the name and address of that entry into the connection, and so into
+  `config.json`. Passwords and usernames are not copied.
+- In production RDP sessions, text you paste through the shared clipboard goes straight to the server. The question about line
+  breaks exists for terminals only. Clipboard sharing is off unless you turn it on.
 - Managed strings, third-party libraries and native controls can keep copies of secrets in memory longer
   than RDP Hero's own buffers. Crash-dump exclusion has not been verified.
 - `config.json` and exported connection lists contain hostnames, usernames and Passbolt ids in plain text (never

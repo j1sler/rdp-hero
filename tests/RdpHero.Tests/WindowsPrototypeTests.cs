@@ -333,6 +333,6 @@ public sealed class WindowsDesktop
         return started.Task.GetAwaiter().GetResult();
     });
 
-    internal static Task OnControlThread(Action run) =>
-        ControlThread.Value.InvokeAsync(run).Task.WaitAsync(TimeSpan.FromSeconds(60));
+    internal static Task OnControlThread(Action run, int seconds = 60) =>
+        ControlThread.Value.InvokeAsync(run).Task.WaitAsync(TimeSpan.FromSeconds(seconds));
 }

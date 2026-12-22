@@ -11,6 +11,12 @@ using RdpHero.Views;
 
 namespace RdpHero.ViewModels;
 
+/// <summary>A button above the tree.</summary>
+public sealed record ShortcutItem(ConnectionNode Node, string Name, bool IsFavorite, HostEnvironment Environment)
+{
+    public string Hint => (IsFavorite ? "Favourite" : "Opened recently") + (Environment == HostEnvironment.None ? "" : $", {Environment}");
+}
+
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly AppServices _services;
@@ -63,7 +69,7 @@ public sealed partial class MainViewModel : ObservableObject
         var tab = Tabs.FirstOrDefault(item => item.Content is SettingsView);
         if (tab == null)
         {
-            tab = new TabItemViewModel(new FolderNode("Settings")) { Content = new SettingsView(_services, ImportCommand, ExportCommand) };
+            tab = new TabItemViewModel(new FolderNode("Settings")) { Content = new SettingsView(_services, ImportCommand, ExportCommand, OnShowRecentChanged) };
             Tabs.Add(tab);
         }
         SelectedTab = tab;
@@ -115,7 +121,7 @@ public sealed partial class MainViewModel : ObservableObject
             _services.Dialogs.Notice("Export connections", "The file could not be written. " + ex.Message);
             return;
         }
-        _services.Dialogs.Notice("Export connections", "Exported. The file contains hostnames, usernames and Passbolt entry IDs, but no passwords. " +
+        _services.Dialogs.Notice("Export connections", "Exported. The file contains hostnames, usernames, paths of key files and Passbolt entry IDs, but no passwords or keys. " +
             "Share it only with people who may know them.");
     }
 
@@ -128,11 +134,13 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>False when the user wants to keep the live sessions among <paramref name="tabs"/>.</summary>
     public bool MayClose(IEnumerable<TabItemViewModel> tabs)
     {
-        if (!Config.Ui.ConfirmClose) return true;
         var live = tabs.Where(tab => tab.IsConnected).ToList();
-        return live.Count == 0 || _services.Dialogs.Confirm("Close connected sessions?", live.Count == 1
+        var production = live.Where(tab => tab.Environment == HostEnvironment.Production).ToList();
+        if (!Config.Ui.ConfirmClose && production.Count == 0) return true; // production always asks
+        return live.Count == 0 || _services.Dialogs.Confirm("Close connected sessions?", (live.Count == 1
             ? $"{live[0].Title} is still connected. Close it?"
-            : $"{live.Count} sessions are still connected. Close them all?");
+            : $"{live.Count} sessions are still connected. Close them all?") + (production.Count == 0 ? ""
+            : "\n\nPRODUCTION: " + string.Join(", ", production.Take(10).Select(tab => tab.Title)) + (production.Count > 10 ? ", ..." : "")));
     }
 
     [RelayCommand]
@@ -162,6 +170,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (SetProperty(ref _searchQuery, value))
             {
                 RebuildTree();
+                Quick = QuickConnect.Parse(value);
             }
         }
     }
@@ -171,7 +180,7 @@ public sealed partial class MainViewModel : ObservableObject
     public TreeNodeViewModel? SelectedNode
     {
         get => _selectedNode;
-        set => SetProperty(ref _selectedNode, value);
+        set { if (SetProperty(ref _selectedNode, value)) OnPropertyChanged(nameof(FavoriteText)); }
     }
 
     private TabItemViewModel? _selectedTab;
@@ -191,6 +200,138 @@ public sealed partial class MainViewModel : ObservableObject
             SubscribeExpansion(node);
             RootNodes.Add(node);
         }
+        // Folders may have changed: a tab follows what its server is used for now.
+        foreach (var tab in Tabs)
+            if (tab.Connection is not FolderNode) tab.Environment = _services.EnvironmentOf(tab.Connection, tab.Live);
+        RebuildShortcuts();
+    }
+
+    // ------------------------------------------------- favourites and recent connections
+
+    private const int MaxRecent = 5;
+
+    /// <summary>Favourites, then the connections opened last. Hidden while searching.</summary>
+    public ObservableCollection<ShortcutItem> Shortcuts { get; } = new();
+
+    private void RebuildShortcuts()
+    {
+        var items = new List<ShortcutItem>();
+        if (string.IsNullOrEmpty(SearchQuery))
+        {
+            var all = FolderDefaults.Walk(Config.Connections).ToList();
+            var hosts = FolderDefaults.HostEnvironments(Config.Connections);
+            items.AddRange(all.Where(x => x.Node.IsFavorite)
+                .Select(x => new ShortcutItem(x.Node, x.Node.Name, true, FolderDefaults.EnvironmentOf(x.Node, x.Path, hosts))));
+            if (Config.Ui.ShowRecent)
+                items.AddRange(Config.Ui.RecentConnections.Select(id => all.FirstOrDefault(x => x.Node.Id == id))
+                    .Where(x => x.Node is { IsFavorite: false }).Take(MaxRecent)
+                    .Select(x => new ShortcutItem(x.Node, x.Node.Name, false, FolderDefaults.EnvironmentOf(x.Node, x.Path, hosts))));
+        }
+        if (Shortcuts.SequenceEqual(items)) return;
+        Shortcuts.Clear();
+        foreach (var item in items) Shortcuts.Add(item);
+    }
+
+    /// <summary>Called when the setting changed.</summary>
+    public void OnShowRecentChanged() => RebuildShortcuts();
+
+    private void Remember(ConnectionNode node)
+    {
+        if (!Config.Ui.ShowRecent) return;
+        var recent = Config.Ui.RecentConnections;
+        if (recent.Count > 0 && recent[0] == node.Id) return;
+        recent.Remove(node.Id);
+        recent.Insert(0, node.Id);
+        if (recent.Count > MaxRecent * 2) recent.RemoveRange(MaxRecent * 2, recent.Count - MaxRecent * 2);
+        _services.SaveConfig();
+        RebuildShortcuts();
+    }
+
+    [RelayCommand]
+    private void OpenShortcut(ShortcutItem? item)
+    {
+        if (item != null) OpenConnection(item.Node);
+    }
+
+    public string FavoriteText => SelectedNode?.Node.IsFavorite == true ? "Remove from favourites" : "Add to favourites";
+
+    [RelayCommand]
+    private void ToggleFavorite()
+    {
+        if (SelectedNode?.Node is not { } node || node is FolderNode) return;
+        node.IsFavorite = !node.IsFavorite;
+        OnPropertyChanged(nameof(FavoriteText));
+        RebuildShortcuts();
+        _services.SaveConfig();
+    }
+
+    // ------------------------------------------------- quick connect
+
+    private QuickTarget? _quick;
+
+    /// <summary>The server typed into the search box, or null when the text is only a search.</summary>
+    public QuickTarget? Quick
+    {
+        get => _quick;
+        private set
+        {
+            if (!SetProperty(ref _quick, value)) return;
+            foreach (string name in new[] { nameof(HasQuick), nameof(QuickText), nameof(QuickOffersRdp), nameof(QuickOffersSsh) })
+                OnPropertyChanged(name);
+        }
+    }
+
+    public bool HasQuick => Quick != null;
+
+    public string QuickText => Quick is not { } target ? "" : target.Problem ?? $"Connect to {target.Display} without saving";
+
+    public bool QuickOffersRdp => Quick is { Problem: null, Protocol: null or "rdp" };
+
+    public bool QuickOffersSsh => Quick is { Problem: null, Protocol: null or "ssh" };
+
+    [RelayCommand]
+    private void QuickRdp() => OpenQuick("rdp");
+
+    [RelayCommand]
+    private void QuickSsh() => OpenQuick("ssh");
+
+    /// <summary>
+    /// Enter in the search box: a server with its protocol opens, otherwise the first match, otherwise what was typed
+    /// if it can be a server.
+    /// </summary>
+    public void SubmitSearch()
+    {
+        if (Quick?.Problem != null) return; // the text next to the box says why
+        if (Quick?.Protocol is { } protocol) OpenQuick(protocol);
+        else if (FirstConnection(RootNodes) is { } match) OpenConnection(match);
+        else if (Quick != null) OpenQuick(Quick.Port == 22 ? "ssh" : "rdp");
+    }
+
+    private static ConnectionNode? FirstConnection(IEnumerable<TreeNodeViewModel> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            if (!node.IsFolder) return node.Node;
+            if (FirstConnection(node.Children) is { } child) return child;
+        }
+        return null;
+    }
+
+    private void OpenQuick(string protocol)
+    {
+        if (Quick is not { Problem: null } target) return;
+        var saved = QuickConnect.FindSaved(Config.Connections, target, protocol);
+        SearchQuery = "";
+        if (saved != null) OpenConnection(saved);
+        else AddTab(QuickConnect.Create(target, protocol), temporary: true);
+    }
+
+    /// <summary>Puts a quick connection into the tree, in the selected folder. Its session goes on.</summary>
+    [RelayCommand]
+    private void SaveQuickConnection(TabItemViewModel? tab)
+    {
+        if (tab is not { IsTemporary: true }) return;
+        if (AddToTarget(tab.Connection)) tab.IsTemporary = false;
     }
 
     private void SubscribeExpansion(TreeNodeViewModel wrapper)
@@ -224,7 +365,13 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        var tab = new TabItemViewModel(node);
+        AddTab(node, temporary: false);
+        Remember(node);
+    }
+
+    private void AddTab(ConnectionNode node, bool temporary)
+    {
+        var tab = new TabItemViewModel(node) { IsTemporary = temporary, Environment = _services.EnvironmentOf(node) };
         tab.Content = SessionViewFactory.Create(node, _services);
         Tabs.Add(tab);
         SelectedTab = tab;
@@ -330,10 +477,14 @@ public sealed partial class MainViewModel : ObservableObject
         return false;
     }
 
-    private void AddToTarget(ConnectionNode node)
+    /// <summary>The folder new connections go into and the ones around it, innermost first.</summary>
+    private IReadOnlyList<FolderNode> TargetPath() =>
+        GetTargetFolder() is { } folder ? [folder, .. FolderDefaults.PathOf(Config.Connections, folder)] : [];
+
+    private bool AddToTarget(ConnectionNode node)
     {
         var target = GetTargetFolder();
-        if (!Fits(target, node)) return;
+        if (!Fits(target, node)) return false;
         if (target != null)
         {
             target.Children.Add(node);
@@ -347,6 +498,7 @@ public sealed partial class MainViewModel : ObservableObject
         SearchQuery = "";
         RebuildTree();
         _services.SaveConfig();
+        return true;
     }
 
     [RelayCommand]
@@ -381,7 +533,19 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void CreateViaDialog(ConnectionNode node)
     {
-        var edited = _services.Dialogs.EditConnection(node);
+        var folders = TargetPath();
+        if (node is CredentialConnection connection)
+        {
+            // Start with what the folder offers; the editor shows it and can change it.
+            connection.InheritSignIn = FolderDefaults.SignInFolder(folders, node) != null;
+            connection.InheritPort = FolderDefaults.PortFolder(folders, node) != null;
+        }
+        if (node is RdpConnection rdp)
+        {
+            rdp.InheritSharing = FolderDefaults.SharingFolder(folders) != null;
+            if (FolderDefaults.EnvironmentOf(folders) == HostEnvironment.Production) rdp.RedirectDrives = false;
+        }
+        var edited = _services.Dialogs.EditConnection(node, folders);
         if (edited != null)
         {
             AddToTarget(edited);
@@ -397,13 +561,26 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        var edited = _services.Dialogs.EditConnection(node);
+        var edited = _services.Dialogs.EditConnection(node, FolderDefaults.PathOf(Config.Connections, node));
         if (edited != null)
         {
+            if (node is FolderNode folder && edited is FolderNode changed && !MaySend(folder, changed)) return;
             NodeCloner.CopyValues(edited, node);
             RebuildTree();
             _services.SaveConfig();
         }
+    }
+
+    /// <summary>
+    /// False when the edit would make connections send a stored credential they do not send now and the user does not
+    /// want that. Compares copies: a session that reconnects while the question is open must not see the edit.
+    /// </summary>
+    private bool MaySend(FolderNode folder, FolderNode edited)
+    {
+        var path = FolderDefaults.PathOf(Config.Connections, folder);
+        return FolderDefaults.NewlySent(FolderDefaults.Walk(folder.Children, [folder, .. path]),
+                FolderDefaults.Walk(folder.Children, [edited, .. path]), Config) is not { } question ||
+            _services.Dialogs.Confirm("Change the sign-in of these connections?", question);
     }
 
     [RelayCommand]
@@ -540,6 +717,11 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         if (!Fits(destination, node)) return false;
+
+        IReadOnlyList<FolderNode> newPath = destination == null ? [] : [destination, .. FolderDefaults.PathOf(Config.Connections, destination)];
+        if (FolderDefaults.NewlySent(FolderDefaults.Walk([node], FolderDefaults.PathOf(Config.Connections, node)),
+                FolderDefaults.Walk([node], newPath), Config) is { } question &&
+            !_services.Dialogs.Confirm("Change the sign-in by moving?", question)) return false;
 
         if (!RemoveNode(_services.Config.Connections, node))
         {

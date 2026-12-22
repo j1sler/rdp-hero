@@ -1,0 +1,88 @@
+<Window x:Class="RdpHero.Views.Dialogs.FolderEditDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Edit folder"
+        Style="{StaticResource Sheet}" SizeToContent="Height" Width="530"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+    <StackPanel Margin="22">
+        <TextBlock Text="Name" Margin="0,0,0,4"/>
+        <TextBox x:Name="NameBox" Padding="6,4" FontSize="14"/>
+
+        <TextBlock Text="These servers are used for" Margin="0,12,0,4"/>
+        <ComboBox x:Name="EnvironmentBox" Padding="6,4" DisplayMemberPath="Text" SelectedValuePath="Value" SelectionChanged="Changed"/>
+        <TextBlock x:Name="EnvironmentHint" Margin="0,5,0,0" FontSize="12" Opacity="0.65" TextWrapping="Wrap"/>
+
+        <TextBlock Text="Defaults for connections in this folder" FontSize="15" FontWeight="SemiBold" Margin="0,16,0,0"/>
+        <TextBlock Margin="0,2,0,8" FontSize="12" Opacity="0.65" TextWrapping="Wrap"
+                   Text="New connections use them. Existing ones do once you choose the folder's settings in their editor."/>
+
+        <CheckBox x:Name="RdpSignInCheck" Content="Remote Desktop sign-in" Checked="Changed" Unchecked="Changed"/>
+        <StackPanel x:Name="RdpSignInPanel" Margin="28,2,0,6">
+            <ComboBox x:Name="RdpSignInBox" Padding="6,4" DisplayMemberPath="Text" SelectionChanged="Changed"/>
+            <StackPanel x:Name="RdpPassboltPanel">
+                <TextBlock Text="Passbolt resource ID" Margin="0,8,0,4"/>
+                <TextBox x:Name="RdpPassboltBox" Padding="6,4"/>
+            </StackPanel>
+            <Grid x:Name="RdpUserPanel" Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition/>
+                    <ColumnDefinition/>
+                </Grid.ColumnDefinitions>
+                <StackPanel x:Name="RdpUsernameColumn" Margin="0,0,8,0">
+                    <TextBlock Text="Username (optional)" Margin="0,0,0,4"/>
+                    <TextBox x:Name="RdpUsernameBox" Padding="6,4"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="Domain (optional)" Margin="0,0,0,4"/>
+                    <TextBox x:Name="RdpDomainBox" Padding="6,4"/>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+        <DockPanel>
+            <TextBox x:Name="RdpPortBox" DockPanel.Dock="Right" Width="90" Padding="6,4" Text="3389"/>
+            <CheckBox x:Name="RdpPortCheck" Content="Remote Desktop port" Checked="Changed" Unchecked="Changed"/>
+        </DockPanel>
+        <CheckBox x:Name="SharingCheck" Content="Sharing and display" Checked="Changed" Unchecked="Changed"/>
+        <UniformGrid x:Name="SharingPanel" Columns="2" Margin="28,0,0,6">
+            <CheckBox x:Name="ClipboardCheck" Content="Clipboard"/>
+            <CheckBox x:Name="PrintersCheck" Content="Printers"/>
+            <CheckBox x:Name="DrivesCheck" Content="Drives (not in production)"/>
+            <CheckBox x:Name="MultiMonitorCheck" Content="All monitors"/>
+        </UniformGrid>
+
+        <CheckBox x:Name="SshSignInCheck" Content="SSH sign-in" Checked="Changed" Unchecked="Changed"/>
+        <StackPanel x:Name="SshSignInPanel" Margin="28,2,0,6">
+            <TextBlock Text="Username (optional)" Margin="0,0,0,4"/>
+            <TextBox x:Name="SshUsernameBox" Padding="6,4"/>
+            <TextBlock Text="Private key file (optional)" Margin="0,8,0,4"/>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource Capsule}" Content="Browse…" Padding="12,4" Margin="8,0,0,0" Click="BrowseKey_Click"/>
+                <TextBox x:Name="SshKeyBox" Padding="6,4" TextChanged="Changed"/>
+            </DockPanel>
+            <CheckBox x:Name="SshAskCheck" Content="Ask for the sign-in every time, never use Passbolt" Margin="0,4,0,0"/>
+            <StackPanel x:Name="SshPassboltPanel">
+                <TextBlock Text="Passbolt resource ID (optional)" Margin="0,4,0,4"/>
+                <TextBox x:Name="SshPassboltBox" Padding="6,4"/>
+            </StackPanel>
+            <StackPanel x:Name="SshPassphrasePanel">
+                <TextBlock Text="Passbolt resource ID of the key's passphrase (optional)" Margin="0,4,0,4"/>
+                <TextBox x:Name="SshPassphraseBox" Padding="6,4"/>
+            </StackPanel>
+        </StackPanel>
+        <DockPanel>
+            <TextBox x:Name="SshPortBox" DockPanel.Dock="Right" Width="90" Padding="6,4" Text="22"/>
+            <CheckBox x:Name="SshPortCheck" Content="SSH port" Checked="Changed" Unchecked="Changed"/>
+        </DockPanel>
+        <TextBlock Margin="0,8,0,0" FontSize="12" Opacity="0.65" TextWrapping="Wrap"
+                   Text="RDP Hero saves which account, Passbolt entry or key file to use, never a password, passphrase or key."/>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Style="{StaticResource Capsule}" Content="Save" Background="#4052ACFF" IsDefault="True" Padding="16,6" Margin="0,0,8,0" Click="Ok_Click"/>
+            <Button Style="{StaticResource Capsule}" Content="Cancel" IsCancel="True" Padding="16,6"/>
+        </StackPanel>
+    </StackPanel>
+    </ScrollViewer>
+</Window>

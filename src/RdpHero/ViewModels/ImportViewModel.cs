@@ -21,6 +21,8 @@ public sealed class ImportItem : ObservableObject
         _parent = parent;
         _changed = changed;
         Children = node is FolderNode folder ? folder.Children.Select(c => new ImportItem(c, existing, changed, this)).ToList() : [];
+        // With the port and username it takes from its folders.
+        if (node is CredentialConnection connection) node = FolderDefaults.Resolve(connection, Folders());
         bool known = ConnectionImporter.Target(node) is { } target && existing.Contains(target);
         Detail = node switch
         {
@@ -30,6 +32,13 @@ public sealed class ImportItem : ObservableObject
             _ => "",
         };
         _isChecked = Children.Count > 0 ? FromChildren() : !known;
+    }
+
+    private List<FolderNode> Folders()
+    {
+        var path = new List<FolderNode>();
+        for (var above = _parent; above != null; above = above._parent) path.Add((FolderNode)above.Node);
+        return path;
     }
 
     private static string Describe(string host, int port, int usual, string? user, bool known) =>
@@ -77,7 +86,8 @@ public sealed class ImportItem : ObservableObject
     public ConnectionNode? Selected()
     {
         if (Node is not FolderNode) return _isChecked == true ? Node : null;
-        var folder = new FolderNode(Node.Name);
+        var folder = new FolderNode();
+        NodeCloner.CopyValues(Node, folder);
         foreach (var child in Children)
             if (child.Selected() is { } node) folder.Children.Add(node);
         return folder.Children.Count > 0 ? folder : null;
@@ -143,9 +153,14 @@ public sealed class ImportViewModel : ObservableObject
         get
         {
             if (_source == null || !OwnList) return "";
-            var reused = ConnectionImporter.ReusedAccounts(_config, _source, Items.Select(i => i.Selected()).OfType<ConnectionNode>());
-            return string.Join('\n', reused.Select(x => $"Your existing account {x.Account.DisplayName} will be used for: " +
-                string.Join(", ", x.Servers.Take(5)) + (x.Servers.Count > 5 ? $" and {x.Servers.Count - 5} more" : "") + "."));
+            var chosen = Items.Select(i => i.Selected()).OfType<ConnectionNode>().ToList();
+            static string List(IReadOnlyList<string> servers) =>
+                string.Join(", ", servers.Take(5)) + (servers.Count > 5 ? $" and {servers.Count - 5} more" : "") + ".";
+            var (accounts, pinned) = ConnectionImporter.StoredSignIns(_config, _source, chosen);
+            var lines = accounts.Select(x => $"Your existing account {x.Account.DisplayName} will be used for: {List(x.Servers)}").ToList();
+            if (pinned.Count > 0)
+                lines.Add($"Passbolt entries named in the file will be used for: {List(pinned)}");
+            return string.Join('\n', lines);
         }
     }
 

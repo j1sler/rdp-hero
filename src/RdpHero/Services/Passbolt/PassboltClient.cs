@@ -19,7 +19,14 @@ public sealed record PassboltTokens(string AccessToken, string? NewRefreshToken)
 
 /// <summary>One row of <c>GET /resources.json</c>; <paramref name="Metadata"/> is still encrypted.</summary>
 public sealed record PassboltResourceEntry(
-    string Id, string? Name, string? Username, IReadOnlyList<string> Uris, string? Metadata, string? MetadataKeyType);
+    string Id, string? Name, string? Username, IReadOnlyList<string> Uris, string? Metadata, string? MetadataKeyType,
+    string? MetadataKeyId = null);
+
+/// <summary>
+/// One of the organisation's shared metadata keys. <paramref name="PrivateKeys"/> are this user's encrypted copies of
+/// its private half.
+/// </summary>
+public sealed record PassboltMetadataKey(string Id, string Fingerprint, IReadOnlyList<string> PrivateKeys);
 
 /// <summary>
 /// Thin HTTP client for the Passbolt JWT API. Knows the wire protocol only —
@@ -35,6 +42,9 @@ public sealed class PassboltClient : IDisposable
 
     /// <summary>Largest resource list: tens of thousands of entries with encrypted metadata.</summary>
     internal const int MaxListBytes = 64 * 1024 * 1024;
+
+    /// <summary>An organisation has one shared key, and more only while it replaces it.</summary>
+    private const int MaxMetadataKeys = 50;
 
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
@@ -167,19 +177,39 @@ public sealed class PassboltClient : IDisposable
             var uris = new List<string>();
             if (GetString(item, "uri") is { Length: > 0 } uri) uris.Add(uri);
             entries.Add(new PassboltResourceEntry(id, GetString(item, "name"), GetString(item, "username"), uris,
-                GetString(item, "metadata"), GetString(item, "metadata_key_type")));
+                GetString(item, "metadata"), GetString(item, "metadata_key_type"), GetString(item, "metadata_key_id")));
         }
         return entries;
     }
 
-    public async Task<(string? Username, string? Metadata)> GetMetadataAsync(
+    /// <summary>The shared metadata keys with <paramref name="userId"/>'s copies of their private halves, still encrypted.</summary>
+    public async Task<IReadOnlyList<PassboltMetadataKey>> ListMetadataKeysAsync(string userId, string accessToken, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(accessToken);
+        var (body, _) = await SendAsync(HttpMethod.Get, "/metadata/keys.json?contain[metadata_private_keys]=1", null, accessToken, ct);
+        if (body.ValueKind != JsonValueKind.Array)
+            throw new PassboltException("The Passbolt server returned an unexpected list of metadata keys.");
+        var keys = new List<PassboltMetadataKey>();
+        foreach (JsonElement item in body.EnumerateArray().Take(MaxMetadataKeys))
+        {
+            if (GetString(item, "id") is not { Length: > 0 } id || GetString(item, "fingerprint") is not { Length: > 0 } fingerprint) continue;
+            var copies = new List<string>();
+            if (item.TryGetProperty("metadata_private_keys", out var list) && list.ValueKind == JsonValueKind.Array)
+                copies.AddRange(list.EnumerateArray()
+                    .Where(k => string.Equals(GetString(k, "user_id"), userId, StringComparison.OrdinalIgnoreCase))
+                    .Select(k => GetString(k, "data")).OfType<string>().Take(4));
+            keys.Add(new PassboltMetadataKey(id, fingerprint, copies));
+        }
+        return keys;
+    }
+
+    public async Task<PassboltResourceEntry> GetMetadataAsync(
         string resourceId, string token, CancellationToken ct)
     {
         var (body, _) = await SendAsync(HttpMethod.Get,
             $"/resources/{Uri.EscapeDataString(resourceId)}.json", null, token, ct);
-        if (GetString(body, "metadata_key_type") == "shared_key")
-            throw new PassboltException("Shared encrypted metadata is unsupported. Use a personal resource.");
-        return (GetString(body, "username"), GetString(body, "metadata"));
+        return new PassboltResourceEntry(resourceId, GetString(body, "name"), GetString(body, "username"), [],
+            GetString(body, "metadata"), GetString(body, "metadata_key_type"), GetString(body, "metadata_key_id"));
     }
 
     private async Task<(JsonElement Body, string? SetCookie)> SendAsync(

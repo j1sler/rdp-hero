@@ -27,7 +27,7 @@ internal sealed class RdpHost() : AxHost("A0C63C30-F08D-4AB4-907C-34905D770C7D")
     /// </summary>
     internal bool ContainerHandlesFullScreen => _containerFullScreen;
 
-    internal void Configure(RdpConnection profile, int width, int height, uint scalePercent = 100)
+    internal void Configure(RdpConnection profile, int width, int height, uint scalePercent = 100, string? title = null)
     {
         if (profile.RemoteCredentialGuard && profile.RestrictedAdmin)
             throw new InvalidOperationException("Choose one Windows authentication mode.");
@@ -36,7 +36,7 @@ internal sealed class RdpHost() : AxHost("A0C63C30-F08D-4AB4-907C-34905D770C7D")
         client.DesktopWidth = ClampDimension(width);
         client.DesktopHeight = ClampDimension(height);
         client.ColorDepth = 32;
-        client.FullScreenTitle = $"{profile.Name} - RDP Hero";
+        client.FullScreenTitle = title ?? $"{profile.Name} - RDP Hero";
         dynamic options = client.AdvancedSettings9;
         options.RDPPort = profile.Port;
         options.EnableCredSspSupport = true;
@@ -46,6 +46,7 @@ internal sealed class RdpHost() : AxHost("A0C63C30-F08D-4AB4-907C-34905D770C7D")
         options.RedirectDrives = profile.RedirectDrives;
         options.RedirectPrinters = profile.RedirectPrinters;
         options.EnableAutoReconnect = false;
+        options.KeepAliveInterval = 30_000; // ms; without it an idle session does not notice a dead network
         options.PublicMode = true;
         var security = (INonScriptable5)ControlObject;
         security.AllowPrompting(false);
@@ -156,6 +157,31 @@ internal sealed class RdpHost() : AxHost("A0C63C30-F08D-4AB4-907C-34905D770C7D")
             return null;
         }
     }
+
+    /// <summary>
+    /// The server's own reason for ending the session (sign-out, an administrator, a time limit, another client);
+    /// 0 when it gave none, null when the control does not say.
+    /// </summary>
+    internal int? ServerReason()
+    {
+        try { return (int)Client.ExtendedDisconnectReason; }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException
+            or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// True when the network failed, false when a person or the server ended the session or refused the sign-in.
+    /// Codes: IMsTscAxEvents::OnDisconnected. The list there is not complete: a pulled cable gives 267.
+    /// </summary>
+    internal static bool WasConnectionLost(int reason, int? serverReason, bool loggedIn) => serverReason == 0 && (loggedIn
+        // 0 to 3: no information, disconnected here, by the user on the server, by the server.
+        ? reason > 3
+        // Could also be a refused sign-in, so only what is certain: DNS (260, 520, 1540), timeouts (264, 267, 1796) and
+        // sockets that failed (516, 772, 1028, 2308).
+        : reason is 260 or 264 or 267 or 516 or 520 or 772 or 1028 or 1540 or 1796 or 2308);
 
     internal void DisconnectSession()
     {

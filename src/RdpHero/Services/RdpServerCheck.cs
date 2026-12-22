@@ -10,7 +10,11 @@ using RdpHero.Models;
 namespace RdpHero.Services;
 
 /// <summary>The server cannot be used; the message is meant for the user.</summary>
-public sealed class RdpServerException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class RdpServerException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>The server did not get as far as an answer, as while it starts. Trying again later can help.</summary>
+    public bool NoAnswer { get; init; }
+}
 
 /// <param name="Fingerprint">SHA-256 of the certificate, hex.</param>
 /// <param name="Problem">Why the certificate does not prove the server's identity; null when it does.</param>
@@ -72,7 +76,7 @@ public class RdpServerCheck
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new RdpServerException($"{host}:{port} did not answer in time.");
+            throw new RdpServerException($"{host}:{port} did not answer in time.") { NoAnswer = true };
         }
         catch (TimeoutException ex)
         {
@@ -80,11 +84,11 @@ public class RdpServerCheck
         }
         catch (SocketException ex)
         {
-            throw new RdpServerException($"Could not reach {host}:{port}. {ex.Message}", ex);
+            throw new RdpServerException($"Could not reach {host}:{port}. {ex.Message}", ex) { NoAnswer = true };
         }
         catch (Exception ex) when (ex is IOException or AuthenticationException)
         {
-            throw new RdpServerException($"{host}:{port} did not complete a secure RDP handshake. RDP Hero did not sign in.", ex);
+            throw new RdpServerException($"{host}:{port} did not complete a secure RDP handshake. RDP Hero did not sign in.", ex) { NoAnswer = ex is IOException };
         }
     }
 
@@ -205,8 +209,8 @@ public sealed class RdpTrustService(AppConfig config, IDialogService dialogs, Ac
         return $"{(System.Net.IPAddress.TryParse(host, out var address) ? address.ToString() : host.ToLowerInvariant())}:{port}";
     }
 
-    /// <summary>False when the user declines. Throws <see cref="RdpServerException"/> when there is nothing to decide.</summary>
-    public async Task<bool> AllowAsync(RdpConnection connection, CancellationToken ct)
+    /// <summary>False when the user declines; <paramref name="quiet"/> throws <see cref="UserNeededException"/> instead of asking. Throws <see cref="RdpServerException"/> when there is nothing to decide.</summary>
+    public async Task<bool> AllowAsync(RdpConnection connection, CancellationToken ct, bool quiet = false)
     {
         var identity = await Check.ProbeAsync(connection.Host, connection.Port, ct);
         ct.ThrowIfCancellationRequested(); // locked or closed meanwhile: no late question
@@ -222,6 +226,7 @@ public sealed class RdpTrustService(AppConfig config, IDialogService dialogs, Ac
         bool known = config.AcceptedRdpCertificates.TryGetValue(server, out var accepted);
         if (known && string.Equals(accepted, identity.Fingerprint, StringComparison.OrdinalIgnoreCase)) return true;
 
+        if (quiet) throw new UserNeededException();
         string message =
             (known ? "This server shows a different certificate than the one you accepted before. Windows renews its own certificates " +
                 "about twice a year, but a fake server would look the same.\n\n" : "") +

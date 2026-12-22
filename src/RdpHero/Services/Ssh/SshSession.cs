@@ -5,7 +5,7 @@ using RdpHero.Models;
 namespace RdpHero.Services.Ssh;
 
 /// <summary>
-/// One SSH connection: password (or keyboard-interactive) auth, host key
+/// One SSH connection: password (or keyboard-interactive) or private key auth, host key
 /// verification via <see cref="HostKeyStore"/>, and an interactive shell
 /// stream. Secrets are only ever held in a <see cref="SecretValue"/> and
 /// zeroed on dispose. Connect() blocks and must run off the UI thread;
@@ -24,6 +24,8 @@ public sealed class SshSession : IDisposable
     private CancellationToken _signIn;
     private volatile bool _disposed;
     private volatile bool _ended;
+    private volatile bool _lost;
+    private int _endReported;
 
     public SshSession(
         SshConnection connection,
@@ -40,6 +42,14 @@ public sealed class SshSession : IDisposable
     /// <summary>True while the shell is open.</summary>
     public bool IsConnected => _shell != null && !_ended && !_disposed;
 
+    /// <summary>True when the connection broke off, false when the shell ended (exit, or closed from here).</summary>
+    public bool WasLost => _lost;
+
+    /// <summary>
+    /// How often an idle connection is checked. Without it a dead network is only noticed at the next key press.
+    /// </summary>
+    public TimeSpan KeepAlive { get; set; } = TimeSpan.FromSeconds(30);
+
     /// <summary>Raw shell output.</summary>
     public event Action<byte[]>? OutputReceived;
 
@@ -48,6 +58,9 @@ public sealed class SshSession : IDisposable
 
     /// <summary>Raised once when the connection ends (server close or cleanup).</summary>
     public event Action? Disconnected;
+
+    /// <summary>Asked once the server is known and before anything is sent to sign in; false stops. On the SSH thread.</summary>
+    public Func<bool>? MaySignIn { get; set; }
 
     /// <summary>For tests: the host key is accepted, the password not yet sent.</summary>
     internal Action? HostKeyAccepted { get; set; }
@@ -66,7 +79,8 @@ public sealed class SshSession : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(credential);
 
-        using var password = credential.Password;
+        using var owned = credential;
+        var password = credential.Password;
         ct.ThrowIfCancellationRequested();
         _password = password;
         _signIn = ct;
@@ -74,11 +88,10 @@ public sealed class SshSession : IDisposable
         var keyboard = new KeyboardInteractiveAuthenticationMethod(credential.Username);
         keyboard.AuthenticationPrompt += OnKeyboardInteractive;
 
-        var methods = new AuthenticationMethod[]
-        {
-            new PasswordAuthenticationMethod(credential.Username, credential.Password.Utf8Bytes),
-            keyboard,
-        };
+        // With a key, only the key: a password prompt in a server's clothing gets nothing.
+        AuthenticationMethod[] methods = credential.Key != null
+            ? [new PrivateKeyAuthenticationMethod(credential.Username, credential.Key)]
+            : [new PasswordAuthenticationMethod(credential.Username, password.Utf8Bytes), keyboard];
 
         var info = new ConnectionInfo(_connection.Host, _connection.Port, credential.Username, methods)
         {
@@ -87,11 +100,17 @@ public sealed class SshSession : IDisposable
 
         // SSH.NET borrows the password buffer, so wiping it on a lock reaches a sign-in that is already
         // under way: whatever is sent after that is not the password.
-        using var wipeOnLock = ct.Register(password.Dispose);
+        using var wipeOnLock = ct.Register(credential.Dispose);
 
-        var client = new SshClient(info);
+        var client = new SshClient(info) { KeepAliveInterval = KeepAlive };
         client.HostKeyReceived += OnHostKeyReceived;
-        client.ErrorOccurred += (_, e) => _services.Log.Error("SSH error", e.Exception);
+        client.ErrorOccurred += (_, e) =>
+        {
+            _services.Log.Error("SSH error", e.Exception);
+            if (_shell == null || _disposed) return; // still connecting: Connect throws
+            if (!_ended) _lost = true;
+            OnShellClosed();
+        };
 
         try
         {
@@ -99,7 +118,7 @@ public sealed class SshSession : IDisposable
             finally
             {
                 keyboard.AuthenticationPrompt -= OnKeyboardInteractive;
-                credential.Password.Dispose();
+                credential.Dispose();
                 _password = null;
             }
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -171,6 +190,7 @@ public sealed class SshSession : IDisposable
                 "If the server was reinstalled, confirm its new key with the administrator and remove the old one under Settings.");
         }
 
+        if (MaySignIn?.Invoke() == false) throw new SshConnectionException("The sign-in is no longer wanted.");
         e.CanTrust = true;
         HostKeyAccepted?.Invoke();
     }
@@ -191,8 +211,9 @@ public sealed class SshSession : IDisposable
     private void OnShellClosed()
     {
         _ended = true;
+        if (Interlocked.Exchange(ref _endReported, 1) != 0) return;
         _services.Log.Info($"{LogService.Tag(_connection)}: shell closed");
-        StatusChanged?.Invoke("Connection closed");
+        StatusChanged?.Invoke(_lost ? "Connection lost" : "Connection closed");
         Disconnected?.Invoke();
     }
 

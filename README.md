@@ -4,7 +4,7 @@ A modern, tabbed connection manager for **RDP, SSH and Serial** on Windows, with
 [Passbolt](https://www.passbolt.com/) password manager support. It is meant as a fresh alternative to tools
 like mRemoteNG, with a strict "no secret on disk" design.
 
-> **Status: early prototype (0.2.0).** It works, but has had little live testing. Read the
+> **Status: early prototype (0.3.0).** It works, but has had little live testing. Read the
 > [disclaimer](#disclaimer) before using it with real credentials.
 
 ![RDP Hero with a connection tree on the left and the offline terminal preview in a tab](docs/images/screenshot.png)
@@ -16,10 +16,15 @@ like mRemoteNG, with a strict "no secret on disk" design.
 ## Features
 
 - **Tabs for every protocol**: embedded Windows Remote Desktop (RDP), SSH and serial terminals in one window.
-- **Connection tree** with folders, drag and drop, duplicate, and quick search (**Ctrl+K**).
+- **Connection tree** with folders, drag and drop, duplicate, favourites and quick search (**Ctrl+K**). Folders pass on
+  sign-in, port and sharing settings to the connections in them.
+- **Quick connect**: type `srv01` or `ssh alice@srv01` into the search box to connect without saving.
+- **Environments**: production folders get a red frame, extra questions before closing or pasting, and no shared drives.
+- **Reconnect** after a network drop, or once a restarting server is back. Never after RDP Hero locked.
 - **RDP**: NLA/CredSSP, strict server authentication ([one limit](SECURITY.md#known-limits-of-the-prototype)), Remote Credential Guard and Restricted Admin, dynamic
   resolution, mixed-DPI full screen, and detaching a live session into its own window.
-- **SSH and Serial**: xterm.js terminal in WebView2, strict SSH host-key checking, COM port settings.
+- **SSH and Serial**: xterm.js terminal in WebView2, strict SSH host-key checking, sign-in with a password
+  or a private key file, COM port settings.
 - **Passbolt**: native API client (GPG/JWT login, server key pinning). Credentials are fetched per connection
   and matched to hosts automatically. Saved accounts store a username, domain, label and
   optional Passbolt id, never a password.

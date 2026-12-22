@@ -161,11 +161,25 @@ public static class ImportReader
         return (host.Trim('[', ']'), number);
     }
 
+    /// <summary>
+    /// "user@server" in a host field. Some lists have "user:password@server": the password is dropped right here.
+    /// </summary>
+    private static (string? User, string? Host) SplitUser(string? value)
+    {
+        int at = value?.LastIndexOf('@') ?? -1;
+        if (at < 0) return (null, value);
+        string user = value![..at];
+        int scheme = user.IndexOf("://", StringComparison.Ordinal);
+        if (scheme >= 0) user = user[(scheme + 3)..];
+        int colon = user.IndexOf(':');
+        return (CleanOrNull(colon < 0 ? user : user[..colon]), value[(at + 1)..]);
+    }
+
     private static bool Flag(string? value) => value?.Trim().ToLowerInvariant() is "true" or "1" or "-1" or "yes";
 
     private static RdpConnection? Rdp(string? name, string? host, string? port, string? username, string? domain)
     {
-        var (server, number) = Endpoint(host, port, DefaultRdpPort);
+        var (server, number) = Endpoint(SplitUser(host).Host, port, DefaultRdpPort);
         return server.Length == 0 ? null : new RdpConnection
         {
             Name = CleanOrNull(name) ?? server, Host = server, Port = number,
@@ -175,9 +189,9 @@ public static class ImportReader
 
     private static SshConnection? Ssh(string? name, string? host, string? port, string? username)
     {
+        (string? user, host) = SplitUser(host);
+        username = CleanOrNull(username) ?? user;
         string text = Clean(host);
-        int at = text.LastIndexOf('@'); // user@host
-        if (at > 0) (username, text) = (CleanOrNull(username) ?? text[..at], text[(at + 1)..]);
         var (server, number) = Endpoint(text, port, DefaultSshPort);
         return server.Length == 0 ? null : new SshConnection
         {
@@ -538,21 +552,36 @@ public static class ImportReader
                 switch (node)
                 {
                     case FolderNode folder:
-                        Walk(folder.Children, tree.Folder(target, folder.Name, depth), depth + 1);
+                        var children = tree.Folder(target, folder.Name, depth);
+                        if (children != target && target[^1] is FolderNode made)
+                            (made.Environment, made.Rdp, made.Ssh) = (folder.Environment, CleanRdp(folder.Rdp), CleanSsh(folder.Ssh));
+                        Walk(folder.Children, children, depth + 1);
+                        break;
+                    // A usual port in its place could be another service that then gets the sign-in.
+                    case RdpConnection { InheritPort: false, Port: < 1 or > 65535 } or SshConnection { InheritPort: false, Port: < 1 or > 65535 }:
+                        source.Skip("connection with an impossible port");
                         break;
                     case RdpConnection rdp:
                         var clean = Rdp(rdp.Name, rdp.Host, rdp.Port.ToString(CultureInfo.InvariantCulture), rdp.Username, rdp.Domain);
                         if (clean != null)
                         {
-                            clean.SetSignIn(rdp.SignIn, rdp.AccountId, CleanOrNull(rdp.PassboltResourceId));
+                            string? entry = KeyFilePath.EntryId(rdp.PassboltResourceId);
+                            clean.SetSignIn(rdp.SignIn == RdpSignIn.Passbolt && entry == null ? RdpSignIn.Ask : rdp.SignIn, rdp.AccountId, entry);
                             (clean.RedirectClipboard, clean.RedirectDrives, clean.RedirectPrinters, clean.MultiMonitor) =
                                 (rdp.RedirectClipboard, rdp.RedirectDrives, rdp.RedirectPrinters, rdp.MultiMonitor);
+                            (clean.InheritSignIn, clean.InheritPort, clean.InheritSharing, clean.IsFavorite) =
+                                (rdp.InheritSignIn, rdp.InheritPort, rdp.InheritSharing, rdp.IsFavorite);
                         }
                         tree.Add(target, clean, "RDP");
                         break;
                     case SshConnection ssh:
                         var copy = Ssh(ssh.Name, ssh.Host, ssh.Port.ToString(CultureInfo.InvariantCulture), ssh.Username);
-                        if (copy != null) (copy.PassboltResourceId, copy.AskForCredentials) = (CleanOrNull(ssh.PassboltResourceId), ssh.AskForCredentials);
+                        if (copy != null)
+                        {
+                            (copy.PassboltResourceId, copy.AskForCredentials) = (KeyFilePath.EntryId(ssh.PassboltResourceId), ssh.AskForCredentials);
+                            (copy.KeyFile, copy.KeyPassphraseResourceId) = (ssh.KeyFile, ssh.KeyPassphraseResourceId);
+                            (copy.InheritSignIn, copy.InheritPort, copy.IsFavorite) = (ssh.InheritSignIn, ssh.InheritPort, ssh.IsFavorite);
+                        }
                         tree.Add(target, copy, "SSH");
                         break;
                     case SerialConnection serial:
@@ -561,14 +590,31 @@ public static class ImportReader
                 }
             }
         }
+        static FolderRdpSettings? CleanRdp(FolderRdpSettings? settings)
+        {
+            if (settings?.Copy() is not { } copy) return null;
+            (copy.Username, copy.Domain, copy.PassboltResourceId) =
+                (CleanOrNull(copy.Username), CleanOrNull(copy.Domain), KeyFilePath.EntryId(copy.PassboltResourceId));
+            if (copy.SignIn is { } mode && (!Enum.IsDefined(mode) || (mode == RdpSignIn.Passbolt && copy.PassboltResourceId == null)))
+                copy.SignIn = RdpSignIn.Ask;
+            return copy.IsEmpty ? null : copy;
+        }
+        static FolderSshSettings? CleanSsh(FolderSshSettings? settings)
+        {
+            if (settings?.Copy() is not { } copy) return null;
+            (copy.Username, copy.PassboltResourceId) = (CleanOrNull(copy.Username), KeyFilePath.EntryId(copy.PassboltResourceId));
+            return copy.IsEmpty ? null : copy;
+        }
         static ConnectionNode CloneSerial(SerialConnection serial)
         {
             var copy = NodeCloner.Clone(serial);
             copy.Name = CleanOrNull(serial.Name) ?? Clean(serial.PortName);
+            copy.IsFavorite = serial.IsFavorite;
             return copy;
         }
         Walk(file.Connections, source.Items, 1);
         source.Accounts.AddRange((file.Accounts ?? []).Where(a => a != null && Clean(a.Username).Length > 0));
+        foreach (var account in source.Accounts) account.PassboltResourceId = KeyFilePath.EntryId(account.PassboltResourceId);
         return source;
     }
 }

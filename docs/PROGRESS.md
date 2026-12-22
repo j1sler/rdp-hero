@@ -18,7 +18,7 @@ The Windows prototype uses .NET 10, WPF-UI and a dark glass-inspired layout.
 
 - Select **Unlock Passbolt**. Provide the HTTPS base URL, account UUID and ASCII-armored private key export. Keep the original export secure. Import protects a local copy with Windows CurrentUser DPAPI.
 - Check the displayed OpenPGP fingerprint against a trusted copy before accepting it. The app computes the primary key fingerprint, validates subkey bindings and compares any existing pin. It commits the pin after verifying the signed response, nonce, domain and version.
-- Login uses a signed and encrypted JWT challenge. Each connection fetches and decrypts a new secret. A 401 triggers one refresh and retry. The prototype supports JSON password resources with a username in the secret, plain metadata, or personal encrypted metadata. Shared encrypted metadata and legacy plain-text secrets need further work. RDP also accepts an explicit username override.
+- Login uses a signed and encrypted JWT challenge. Each connection fetches and decrypts a new secret. A 401 triggers one refresh and retry. The prototype supports JSON password resources with a username in the secret, plain metadata, or personal encrypted metadata. Metadata encrypted with the organisation's shared key works too (`/metadata/keys.json`; the keys stay in memory until the lock). Legacy plain-text secrets need further work. RDP also accepts an explicit username override.
 - SSH uses a fixed Passbolt UUID when one is set. Without one, it uses the Passbolt entry that matches the host, or it asks for a username and password. Compare the SSH host key separately on first connection. Changed fingerprints and unreadable stores block the connection.
 
 ### Sign-in for RDP
@@ -33,7 +33,7 @@ The Windows prototype uses .NET 10, WPF-UI and a dark glass-inspired layout.
 - Matching scores a URL host match first, then an exact name, the short name against an FQDN, the connection name and a name token. One best match is used directly. A tie asks once per unlocked session. **Find in Passbolt…** in the editor previews the matches and can pin one as a fixed ID.
 - **New connections** suggest servers from Passbolt (`ServerSuggestions`). The suggestions are entries with an `rdp://` or `ssh://` URL, a bare host URL, or a host-like name. Web URLs, other protocols and hosts already in the tree are skipped. Name and Host narrow the list as you type. Clicking a suggestion fills in name, host and port. If the URL is for this service, it sets Automatic sign-in; otherwise it pins the entry ID. A locked vault shows an unlock link and does not open a passphrase prompt by itself. Listing reads metadata only and never fetches a secret.
 - A domain-less username from Passbolt would make Windows send the domain of the local account (`MicrosoftAccount\user` on a Microsoft-account PC). The server then rejects it with code 2055. `DOMAIN\user` usernames are therefore split for RDP. Automatic sign-in also has a "Domain for Passbolt usernames without one" field.
-- Passbolt v4 plain metadata and v5 personal-key metadata can be searched. Entries encrypted with the organisation's shared metadata key are skipped and counted; reading them needs the metadata private key flow, which is not built yet.
+- Passbolt v4 plain metadata and v5 personal-key metadata can be searched. So can v5 entries encrypted with the organisation's shared metadata key. Entries that cannot be decrypted are counted.
 - The idle interval is in **Settings** (gear button or Ctrl+,). Locking cancels vault requests and releases key and token references. Windows session lock, remote disconnect and exit also lock the vault. Authenticated protocol sessions stay open on vault lock. Close their tabs to disconnect.
 
 ### RDP and Serial
@@ -43,6 +43,14 @@ The Windows prototype uses .NET 10, WPF-UI and a dark glass-inspired layout.
 - **Detach** moves a live session into its own movable window, `RdpDetachedWindow`. It opens maximized on another monitor if there is one. Closing it or clicking **Dock** returns the session to its tab, so closing never disconnects. Its own **Full screen** uses that window's monitor. The tab shows "Shown in a separate window" with **Bring back**. The WindowsFormsHost is moved, never recreated. `ScreenPlacement` positions windows in physical pixels, so mixed-DPI monitors work.
 - **Full screen** is drawn by RDP Hero (`ContainerHandledFullScreen`). The live control moves into a borderless window covering the main window's monitor, and the session is resized to it. Touch the top edge for the bar (Exit full screen, Disconnect), or press Ctrl+Alt+Break. The Windows key and Alt+Tab go to the server while it is full screen. **All monitors** still uses the control's own full-screen window. If a live connection fails, record the exact message or disconnect code and behavior before changing settings.
 - Serial accepts detected ports or a typed COM name. Select framing, baud rate and flow control. Use Disconnect before unplugging and Reconnect after reattaching. Terminal input and output use UTF-8.
+
+### Folder defaults, environments and reconnect
+
+- `FolderDefaults.Resolve` turns a saved connection into the one that is used: inherited values filled in, innermost folder first. Sessions must get their profile from `AppServices.Effective`, never from the saved node. `Inherit...` flags default to false, so older configs behave as before.
+- `FolderDefaults.NewlySent` finds servers that would get a stored sign-in they did not get before. Folder edits and moves ask with it.
+- `HostEnvironment` is set on folders. `AppServices.EnvironmentOf` takes the stricter one of the folders and of any saved connection to the same host, which also covers quick connections.
+- `SessionReconnector` waits for the port and then connects with `quiet: true`. It needs the lock count (`CredentialCache.Generation`) and the effective profile to be the same as when the user connected. Every place that would open a dialog throws `UserNeededException` then. New prompts in the sign-in path must do the same.
+- The RDP control's own auto-reconnect stays off. `RdpHost.WasConnectionLost` decides what counts as a network failure. A pulled cable gives code 267, which Microsoft's list does not have.
 
 ## Hard security rules (non-negotiable)
 
@@ -61,6 +69,7 @@ The Windows prototype uses .NET 10, WPF-UI and a dark glass-inspired layout.
 9. RDP: NLA/CredSSP on by default; per-connection Remote Credential Guard + Restricted Admin;
    never write `.rdp` files containing passwords.
 10. Passbolt: TLS verification + server-key fingerprint pinning on first use.
+11. SSH keys: only the path is saved (`KeyFilePath`), the key is read per sign-in and never copied. `NoStoredSecretsTests` must keep passing; a new saved property has to be added to its list on purpose.
 
 ## Stack decisions
 
@@ -89,17 +98,22 @@ src\RdpHero\
   Models\
     ConnectionNodes.cs     ConnectionNode (abstract, polymorphic $type) → FolderNode / RdpConnection / SshConnection / SerialConnection
     AppConfig.cs           Version, PassboltSettings, UiSettings, Connections
+    FolderSettings.cs      HostEnvironment, what a folder passes on, KeyFilePath (keeps paths, refuses anything else)
     Settings.cs            RdpDefaults, TerminalSettings (setters limit hand-edited values)
   Services\
     ConfigService.cs       %APPDATA%\RdpHero\config.json, atomic save, corrupt-file backup, injectable dir for tests
     LogService.cs          %APPDATA%\RdpHero\logs\rdphero-yyyyMMdd.log, never throws
     SecretValue.cs         in-memory secret, ToString redacted, Dispose zeroes bytes
     RdpServerCheck.cs      certificate check before an RDP sign-in, and the per-certificate question
+    FolderDefaults.cs      inherited settings, environment, which servers would newly get a stored sign-in
+    QuickConnect.cs        reads servers typed into the search box; refuses passwords
+    SessionReconnector.cs  waits for a server and connects again without ever asking
     Import\                readers for other connection managers, own export format, rules for foreign lists
     AppServices.cs         IDialogService + service container
     NodeCloner.cs          Clone (duplicate) + CopyValues (edit dialog keeps same instance → open tabs stay in sync)
     Ssh\
       SshSession.cs        connect/auth/host-key/shell bridge; ConnectTimeout; Dispose zeroes SecretValue
+      SshKeyFile.cs        opens a private key file for one sign-in
       HostKeyStore.cs      %APPDATA%\RdpHero\known_hosts.json; Verify() prompt-unknown/hard-block-changed
   Services\Passbolt\       DPAPI import, OpenPGP, HTTPS client, bootstrap and unlock lifecycle
   Controls\
@@ -263,3 +277,22 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
 - **Evidence:** 172 tests pass, and three more against the lab. The certificate check and a complete RDP sign-in passed against the lab's Windows Server 2025, including the lock and close behaviour. The importer also read mRemoteNG's own sample files (not in this repository because of their license) and a real MobaXterm list.
 - **Unverified:** Certificates from a domain CA with the Remote Desktop template and Kerberos with self-signed certificates on a domain PC. MobaXterm RDP sessions follow published notes, not a real file.
 - **Next:** Code signing, live Passbolt checks.
+
+### 2026-12-22: feature proposal for 0.3 to 0.5
+
+- **Status:** Done. The maintainer chose all of 0.3, with key files only.
+- **Change:** Compared other connection managers and drafted three releases. 0.3 daily use: folder defaults, quick connect,
+  SSH keys, reconnect, environment guard, shared Passbolt entries. 0.4 reach and diagnosis: jump hosts, RD Gateway, SFTP,
+  connection doctor. 0.5 many servers: split view, guarded broadcast, snippets, workspaces, bulk edit.
+- **Evidence:** Public issue votes of mRemoteNG and Tabby, vendor pages, Hacker News comments. Reddit threads could not be read.
+- **Next:** The maintainer confirms the scope of 0.3 and whether SSH agent support may add a dependency.
+
+### 2026-12-22: 0.3.0, everyday use
+
+- **Status:** Done, released in 0.3.0.
+- **Change:** All six features of the 0.3 proposal: folder defaults, quick connect with favourites and recent connections, SSH key files (no SSH agent, so no new dependency), reconnect, environments, shared Passbolt metadata. Fixed a leak of 0.2.0: importing addresses like `user:password@server` saved the password.
+- **Review:** Three rounds by GPT 6.2 Sol. All findings but three are fixed and have tests; `docs/REVIEW-0.3.0.md` lists them with the reasons for the three.
+- **Evidence:** 272 of 272 tests pass, 97 of them new, none skipped. Five ran against the lab: RDP sign-in and lock, a pulled network cable with reconnect, the same after a lock, SSH key sign-in with a passphrase, and cut SSH connections. The leak was reproduced on `v0.2.0`.
+- **Unverified:** Shared metadata against a real Passbolt 5 (needs an account with a passphrase in the lab), Remote Credential Guard, Restricted Admin, serial hardware. The third round's fixes were not reviewed again. The lab's domain controller needs about a minute after a cold start; RDP sign-ins fail with code 6151 until then.
+- **Advisory:** [GHSA-m4hf-7j3m-25m2](https://github.com/j1sler/rdp-hero/security/advisories/GHSA-m4hf-7j3m-25m2) for the 0.2.0 leak.
+- **Next:** Live check with a real Passbolt 5, code signing. Then 0.4: jump hosts, RD Gateway, SFTP, connection doctor, certificate watch.

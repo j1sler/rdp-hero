@@ -27,12 +27,18 @@ public partial class RdpSessionView : UserControl, ISessionView
     private bool _loggedIn;
     private IDisposable? _pendingSignIn;
     private bool _dynamicResize = true;
+    private bool _connecting;
+    private bool _tried;
+    private readonly SessionReconnector _reconnector;
+    private string? _started; // what the user last connected to, and as whom
+    private LiveServer? _live;
 
     public RdpSessionView(RdpConnection connection, AppServices services)
     {
         InitializeComponent();
         _profile = connection;
         _services = services;
+        _reconnector = new SessionReconnector(services, connection.Name, text => Status = text, UpdateButtons, () => ConnectAsync(quiet: true));
         Loaded += FirstLoad;
         Display.SizeChanged += (_, _) => { if (Home == Display) RestartResizeTimer(); };
         _resizeDebounce.Tick += (_, _) =>
@@ -44,8 +50,12 @@ public partial class RdpSessionView : UserControl, ISessionView
 
     public bool IsConnected => _host != null && _loggedIn;
 
+    public LiveServer? Live => IsConnected ? _live : null;
+
     /// <summary>Where the control lives when it is not full screen.</summary>
     private Grid Home => _detached?.Display ?? Display;
+
+    private HostEnvironment Environment => _services.EnvironmentOf(_profile, Live);
 
     /// <summary>Status line, shown in the tab and, when detached, in the detached window too.</summary>
     private string Status
@@ -75,16 +85,52 @@ public partial class RdpSessionView : UserControl, ISessionView
     {
         if (_host != null)
         {
+            _reconnector.Stop();
             ReleaseHost();
             Status = "Disconnected";
             return;
         }
+        _reconnector.UserConnects();
+        await ConnectAsync(quiet: false);
+    }
 
+    private void WaitForServer(object sender, RoutedEventArgs e)
+    {
+        if (_reconnector.IsWaiting)
+        {
+            _reconnector.Stop();
+            Status = "Disconnected";
+            return;
+        }
+        if (_host != null || _connecting) return;
+        var profile = _services.Effective(_profile);
+        _started = FolderDefaults.AttemptKey(profile, _services.Config);
+        _reconnector.WaitForRestart(profile.Host, profile.Port);
+    }
+
+    /// <summary>For an attempt the user did not start: nothing changed since they did, and it is still wanted.</summary>
+    private bool MayGoOn()
+    {
+        bool same = _started == FolderDefaults.AttemptKey(_services.Effective(_profile), _services.Config);
+        if (same && _reconnector.MaySignIn) return true;
+        Status = same ? $"{_profile.Name} answers again. Select Connect to sign in."
+            : $"{_profile.Name} was changed meanwhile. Select Connect to sign in.";
+        return false;
+    }
+
+    /// <param name="quiet">Started by the reconnector: must not ask anything.</param>
+    private async Task ConnectAsync(bool quiet)
+    {
+        if (_host != null || _connecting || _closed.IsCancellationRequested) return;
+        var profile = _services.Effective(_profile);
+        if (!quiet) _started = FolderDefaults.AttemptKey(profile, _services.Config);
+        else if (!MayGoOn()) return;
+        _connecting = _tried = true;
+        UpdateButtons();
         ConnectButton.IsEnabled = false;
-        var profile = NodeCloner.Snapshot(_profile);
         using var attemptEnd = CancellationTokenSource.CreateLinkedTokenSource(_closed.Token);
         var ct = attemptEnd.Token;
-        bool starting = true;
+        bool starting = true, retry = false;
         SignInResult? signIn = null;
         _pendingSignIn = _services.BeginSignIn(() =>
         {
@@ -95,7 +141,7 @@ public partial class RdpSessionView : UserControl, ISessionView
         try
         {
             Status = $"Checking the certificate of {profile.Host}...";
-            if (!await _services.RdpTrust.AllowAsync(profile, ct))
+            if (!await _services.RdpTrust.AllowAsync(profile, ct, quiet))
             {
                 Status = ct.IsCancellationRequested ? LockedStatus : "Not connected: the server's certificate was not accepted";
                 return;
@@ -105,7 +151,7 @@ public partial class RdpSessionView : UserControl, ISessionView
             bool windowsAuth = profile.RemoteCredentialGuard || profile.RestrictedAdmin;
             if (!windowsAuth)
             {
-                signIn = await _services.Login.GetRdpSignInAsync(profile, text => Status = text, ct);
+                signIn = await _services.Login.GetRdpSignInAsync(profile, text => Status = text, ct, quiet);
                 if (signIn == null)
                 {
                     Status = "Sign-in cancelled";
@@ -114,6 +160,8 @@ public partial class RdpSessionView : UserControl, ISessionView
             }
 
             ct.ThrowIfCancellationRequested();
+            if (quiet && !MayGoOn()) return;
+            _live = new LiveServer(profile.Host, _services.EnvironmentOf(_profile));
             string who = signIn == null ? "your Windows sign-in" : $"{signIn.LoginName} ({signIn.Source})";
             Status = $"Connecting to {profile.Host}:{profile.Port} as {who}...";
             var host = new RdpHost();
@@ -126,12 +174,13 @@ public partial class RdpSessionView : UserControl, ISessionView
             host.CreateControl();
             var (width, height, scale) = DisplayPixels();
             _services.Log.Info($"{LogService.Tag(profile)}: starting at {width}x{height} at {scale}%.");
-            host.Configure(profile, width, height, scale);
+            host.Configure(profile, width, height, scale, EnvironmentStyle.Title(profile.Name, Environment));
             var attempt = signIn;
             host.Start(profile, signIn, () => Dispatcher.BeginInvoke(() =>
             {
                 if (_host != host) return;
                 _loggedIn = true;
+                _reconnector.SessionStarted();
                 EndSignIn();
                 UpdateButtons();
                 Status = $"Connected to {profile.Host} as {who}";
@@ -143,8 +192,9 @@ public partial class RdpSessionView : UserControl, ISessionView
                 if (_host != host) return;
                 if (!_loggedIn && attempt != null) _services.Login.ReportFailedSignIn(attempt, profile.Id);
                 string? text = host.DescribeDisconnect(reason) ?? KnownDisconnect(reason);
+                int? serverReason = host.ServerReason();
                 string detail = text != null ? $" {text}" : "";
-                _services.Log.Warn($"{LogService.Tag(profile)}: disconnected, code {reason}, logged in: {_loggedIn}.");
+                _services.Log.Warn($"{LogService.Tag(profile)}: disconnected, code {reason}/{serverReason}, logged in: {_loggedIn}.");
                 bool noDomain = attempt != null && string.IsNullOrEmpty(attempt.Domain) &&
                                 !attempt.Username.Contains('\\') && !attempt.Username.Contains('@');
                 string message = _loggedIn
@@ -153,12 +203,20 @@ public partial class RdpSessionView : UserControl, ISessionView
                         ? $" No domain was sent for \"{attempt!.Username}\", so Windows used this PC's account domain. " +
                           @"Add it as DOMAIN\user in the account or Passbolt entry, or set the connection's domain."
                         : " Check the username and password, then Connect again.");
+                // Only the network: a refused sign-in is never repeated, that locks accounts.
+                bool again = (_loggedIn ? _services.Config.Ui.AutoReconnect : quiet) && RdpHost.WasConnectionLost(reason, serverReason, _loggedIn);
                 ReleaseHost();
                 Status = message;
+                if (again && !_reconnector.ConnectionLost(profile.Host, profile.Port))
+                    Status = $"The connection to {profile.Host} keeps breaking off. Select Connect to try again.";
             }),
             requestFullScreen: () => Dispatcher.BeginInvoke(() => { if (_host == host) EnterFullScreen(); }),
             requestLeaveFullScreen: () => Dispatcher.BeginInvoke(() => { if (_host == host) ExitFullScreen(); }));
             ConnectButton.Content = "Disconnect";
+        }
+        catch (UserNeededException)
+        {
+            Status = $"{_profile.Name} answers again. Select Connect to sign in.";
         }
         catch (Exception) when (ct.IsCancellationRequested)
         {
@@ -168,6 +226,8 @@ public partial class RdpSessionView : UserControl, ISessionView
         {
             _services.Log.Error($"{LogService.Tag(profile)}: server check failed", ex);
             Status = ex.Message;
+            // A server that is still starting accepts connections before it can answer them.
+            retry = quiet && ex.NoAnswer;
         }
         catch (Exception ex)
         {
@@ -181,7 +241,10 @@ public partial class RdpSessionView : UserControl, ISessionView
             if (_host == null) EndSignIn();
             signIn?.Password.Dispose();
             ConnectButton.IsEnabled = true;
+            _connecting = false;
+            if (!_closed.IsCancellationRequested) UpdateButtons();
         }
+        if (retry && !_closed.IsCancellationRequested) _reconnector.ConnectionLost(profile.Host, profile.Port);
     }
 
     private const string LockedStatus = "Sign-in stopped because RDP Hero locked";
@@ -198,6 +261,9 @@ public partial class RdpSessionView : UserControl, ISessionView
         bool live = _host != null && _loggedIn;
         FullScreenButton.IsEnabled = live && _fullScreen == null;
         DetachButton.IsEnabled = live && _fullScreen == null && _detached == null;
+        ConnectButton.Content = _host != null ? "Disconnect" : _reconnector.IsWaiting ? "Connect now" : "Connect";
+        WaitButton.Content = _reconnector.IsWaiting ? "Stop waiting" : "Connect when back";
+        WaitButton.Visibility = _reconnector.IsWaiting || (_host == null && !_connecting && _tried) ? Visibility.Visible : Visibility.Collapsed;
         DetachedNote.Visibility = _detached != null ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -219,12 +285,13 @@ public partial class RdpSessionView : UserControl, ISessionView
     private void Detach()
     {
         if (_host == null || _container == null || _detached != null || _fullScreen != null) return;
-        var window = new RdpDetachedWindow($"{_profile.Name} - RDP Hero", Window.GetWindow(this));
+        var window = new RdpDetachedWindow(EnvironmentStyle.Title(_profile.Name, Environment), Window.GetWindow(this), Environment);
         _detached = window;
         window.DockRequested += Dock;
         window.FullScreenRequested += EnterFullScreen;
         window.DisconnectRequested += () =>
         {
+            _reconnector.Stop();
             ReleaseHost();
             Status = "Disconnected";
         };
@@ -269,7 +336,7 @@ public partial class RdpSessionView : UserControl, ISessionView
 
         // Full screen on the monitor the session is on now: the tab's window or the detached one.
         var owner = Window.GetWindow(Home);
-        var window = new RdpFullScreenWindow($"{_profile.Name} - RDP Hero", owner);
+        var window = new RdpFullScreenWindow(EnvironmentStyle.Title(_profile.Name, Environment), owner, Environment);
         _fullScreen = window;
         window.ExitRequested += ExitFullScreen;
         window.DisconnectRequested += () =>
@@ -363,11 +430,11 @@ public partial class RdpSessionView : UserControl, ISessionView
             _container = null;
         }
         UpdateButtons();
-        ConnectButton.Content = "Connect";
     }
 
     public void Cleanup()
     {
+        _reconnector.Dispose();
         _closed.Cancel();
         ReleaseHost();
         _closed.Dispose();

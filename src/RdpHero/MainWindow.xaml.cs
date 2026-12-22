@@ -46,8 +46,7 @@ public partial class MainWindow
         }
         else if (SearchBox.IsKeyboardFocused && e.Key == Key.Enter)
         {
-            var match = FirstConnection(_viewModel.RootNodes);
-            if (match != null) _viewModel.OpenConnection(match);
+            _viewModel.SubmitSearch();
             e.Handled = true;
         }
         else if (ctrl && e.Key == Key.Tab)
@@ -63,16 +62,6 @@ public partial class MainWindow
 
             e.Handled = true;
         }
-    }
-
-    private static ConnectionNode? FirstConnection(IEnumerable<TreeNodeViewModel> nodes)
-    {
-        foreach (var node in nodes)
-        {
-            if (!node.IsFolder) return node.Node;
-            if (FirstConnection(node.Children) is { } child) return child;
-        }
-        return null;
     }
 
     // Never hold up signing out or shutting down with a question.

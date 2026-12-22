@@ -82,6 +82,89 @@ public sealed class SshSessionTests : IDisposable
         Assert.IsNotType<OperationCanceledException>(error);
     }
 
+    /// <summary>
+    /// Signs in with an OpenSSH key that has a passphrase, tells a dropped connection from an ended shell, and
+    /// removes the key from the lab account again.
+    /// </summary>
+    [LabFact("RDPHERO_LAB_SSH_PASSWORD")]
+    public async Task Lab_KeySignInAndLostConnections()
+    {
+        string password = Environment.GetEnvironmentVariable("RDPHERO_LAB_SSH_PASSWORD")!;
+        string keyFile = Path.Combine(_dir, "id_ed25519"), mark = "rdphero-test-" + Guid.NewGuid().ToString("N");
+        using (var keygen = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                   Path.Combine(Environment.SystemDirectory, "OpenSSH", "ssh-keygen.exe"), ["-q", "-t", "ed25519", "-N", "key phrase", "-C", mark, "-f", keyFile])
+                   { CreateNoWindow = true })!)
+            await keygen.WaitForExitAsync();
+        var store = new HostKeyStore(Path.Combine(_dir, "known_hosts.json"));
+        var direct = new SshConnection { Host = "localhost", Port = 2222 };
+
+        async Task Shell(string command)
+        {
+            using var session = new SshSession(direct, Services(), store, (_, _) => true);
+            session.Connect(new ManualCredential("labssh", new SecretValue(password)));
+            session.Send(command + "; exit\n");
+            for (int i = 0; i < 100 && session.IsConnected; i++) await Task.Delay(100);
+            Assert.False(session.IsConnected);
+            Assert.False(session.WasLost); // the shell ended by itself
+        }
+        ManualCredential Key()
+        {
+            Assert.Null(SshKeyFile.Open(keyFile, null));
+            using var phrase = new SecretValue("key phrase");
+            return new ManualCredential("labssh", new SecretValue("")) { Key = SshKeyFile.Open(keyFile, phrase) };
+        }
+
+        await Shell($"umask 077; mkdir -p ~/.ssh; echo '{File.ReadAllText(keyFile + ".pub").Trim()}' >> ~/.ssh/authorized_keys");
+        try
+        {
+            using (var session = new SshSession(direct, Services(), store, (_, _) => true))
+            {
+                session.Connect(Key());
+                Assert.True(session.IsConnected);
+            }
+            // Asked right before the sign-in: No ends it although host key and credential are fine.
+            using (var session = new SshSession(direct, Services(), store, (_, _) => true) { MaySignIn = () => false })
+            {
+                var stopped = Assert.ThrowsAny<Exception>(() => session.Connect(Key()));
+                Assert.Contains("no longer wanted", stopped.ToString());
+                Assert.False(session.IsConnected);
+            }
+
+            // Through a relay that can be cut, like a network that goes away.
+            foreach (bool reset in new[] { false, true })
+            {
+                using var relay = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+                relay.Start();
+                var sockets = new List<System.Net.Sockets.TcpClient>();
+                _ = Task.Run(async () =>
+                {
+                    var near = await relay.AcceptTcpClientAsync();
+                    var far = new System.Net.Sockets.TcpClient();
+                    sockets.AddRange([near, far]);
+                    await far.ConnectAsync("localhost", 2222);
+                    try { await Task.WhenAny(near.GetStream().CopyToAsync(far.GetStream()), far.GetStream().CopyToAsync(near.GetStream())); }
+                    catch (IOException) { }
+                });
+                var through = new SshConnection { Host = "127.0.0.1", Port = ((System.Net.IPEndPoint)relay.LocalEndpoint).Port };
+                using var session = new SshSession(through, Services(), store, (_, _) => true);
+                int ended = 0;
+                session.Disconnected += () => Interlocked.Increment(ref ended);
+                session.Connect(Key());
+                Assert.True(session.IsConnected);
+                foreach (var socket in sockets)
+                {
+                    if (reset) socket.Client.LingerState = new System.Net.Sockets.LingerOption(true, 0);
+                    socket.Close();
+                }
+                Assert.True(SpinWait.SpinUntil(() => !session.IsConnected, TimeSpan.FromSeconds(10)), "the cut went unnoticed");
+                await Task.Delay(300);
+                Assert.True(session.WasLost, $"reset: {reset}");
+                Assert.Equal(1, ended);
+            }
+        }
+        finally { await Shell($"sed -i '/{mark}/d' ~/.ssh/authorized_keys"); }
+    }
+
     [Fact]
     public void Connect_ClosedPort_ThrowsQuickly()
     {

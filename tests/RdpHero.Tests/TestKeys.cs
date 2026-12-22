@@ -91,6 +91,8 @@ public static class TestKeys
         }
     }
 
+    internal static KeyRing Generate(string identity, string passphrase) => GenerateKeyRing(identity, passphrase);
+
     private static KeyRing GenerateKeyRing(string identity, string passphrase)
     {
         SecureRandom random = new();

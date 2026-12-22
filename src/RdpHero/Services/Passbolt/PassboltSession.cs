@@ -7,8 +7,8 @@ using RdpHero.Services;
 namespace RdpHero.Services.Passbolt;
 
 /// <summary>
-/// Holds the unlocked Passbolt state for one app session: the extracted private keys
-/// and JWT tokens. Release the passphrase immediately after key extraction.
+/// Holds the unlocked Passbolt state for one app session: the extracted private keys, the
+/// organisation's metadata keys and JWT tokens, all in memory only. Release the passphrase immediately after key extraction.
 /// </summary>
 public sealed class PassboltSession : IDisposable
 {
@@ -26,6 +26,8 @@ public sealed class PassboltSession : IDisposable
     private CancellationTokenSource _lifetime = new();
     private bool _disposed;
     private IList<PgpPrivateKey>? _privateKeys;
+    // By key id; an empty list is a key this user has no usable copy of. Null until an entry needs one.
+    private Dictionary<string, IList<PgpPrivateKey>>? _metadataKeys;
     private string? _accessToken;
     private string? _refreshToken;
 
@@ -206,8 +208,7 @@ public sealed class PassboltSession : IDisposable
 
     /// <summary>
     /// Finds entries whose URL or name matches <paramref name="host"/> or
-    /// <paramref name="connectionName"/>, best first. Entries with shared-key
-    /// encrypted metadata (Passbolt v5 organisation key) cannot be read yet and are counted.
+    /// <paramref name="connectionName"/>, best first. Entries whose metadata cannot be decrypted are counted.
     /// </summary>
     public async Task<PassboltSearchResult> SearchAsync(string host, string? connectionName, string? protocol = null,
         int? port = null, CancellationToken ct = default)
@@ -226,8 +227,8 @@ public sealed class PassboltSession : IDisposable
     }
 
     /// <summary>
-    /// Every entry the user can see, with name, username and URLs readable (v4 plain or v5 personal
-    /// metadata). No secrets are fetched. Shared-key metadata entries are counted, not returned.
+    /// Every entry the user can see, with name, username and URLs readable (v4 plain, or v5 encrypted for the user
+    /// or with the organisation's shared key). No secrets are fetched. Unreadable entries are counted, not returned.
     /// </summary>
     public async Task<PassboltEntryListing> ListEntriesAsync(CancellationToken ct = default)
     {
@@ -237,25 +238,12 @@ public sealed class PassboltSession : IDisposable
         try
         {
             RequireUnlocked();
-            IReadOnlyList<PassboltResourceEntry> entries;
-            try { entries = await _client.ListResourcesAsync(_accessToken!, ct); }
-            catch (PassboltApiException ex) when (ex.StatusCode == 401)
-            {
-                ct.ThrowIfCancellationRequested();
-                try
-                {
-                    await RefreshTokensAsync(ct);
-                    entries = await _client.ListResourcesAsync(_accessToken!, ct);
-                }
-                catch
-                {
-                    if (!ct.IsCancellationRequested) Lock();
-                    throw;
-                }
-            }
+            var entries = await RetryOnExpiredTokenAsync(() => _client.ListResourcesAsync(_accessToken!, ct), ct);
+            var metadataKeys = await MetadataKeysForAsync(entries, ct);
+            ct.ThrowIfCancellationRequested();
 
-            // Decrypting a whole vault is CPU work: keep it off the UI thread. The key list is
-            // captured now; Lock() swaps the field and cancels ct, so a locked listing stops.
+            // Decrypting a whole vault is CPU work: keep it off the UI thread. The key lists are
+            // captured now; Lock() swaps the fields and cancels ct, so a locked listing stops.
             var keys = _privateKeys!;
             var result = await Task.Run(() =>
             {
@@ -268,8 +256,8 @@ public sealed class PassboltSession : IDisposable
                     IReadOnlyList<string> uris = entry.Uris;
                     if (entry.Metadata != null)
                     {
-                        if (entry.MetadataKeyType == "shared_key") { unreadable++; continue; }
-                        try { (name, username, uris) = DecryptMetadata(entry.Metadata, keys); }
+                        if (KeysFor(entry, keys, metadataKeys) is not { Count: > 0 } usable) { unreadable++; continue; }
+                        try { (name, username, uris) = DecryptMetadata(entry.Metadata, usable); }
                         catch (Exception ex) when (ex is PassboltException or JsonException or PgpException)
                         {
                             unreadable++;
@@ -285,6 +273,99 @@ public sealed class PassboltSession : IDisposable
             return result;
         }
         finally { _gate.Release(); }
+    }
+
+    private async Task<T> RetryOnExpiredTokenAsync<T>(Func<Task<T>> request, CancellationToken ct)
+    {
+        try { return await request(); }
+        catch (PassboltApiException ex) when (ex.StatusCode == 401)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                await RefreshTokensAsync(ct);
+                return await request();
+            }
+            catch
+            {
+                if (!ct.IsCancellationRequested) Lock();
+                throw;
+            }
+        }
+    }
+
+    // ------------------------------------------------- shared metadata (Passbolt v5)
+
+    private const string SharedKey = "shared_key";
+
+    private static IList<PgpPrivateKey>? KeysFor(PassboltResourceEntry entry, IList<PgpPrivateKey> own,
+        IReadOnlyDictionary<string, IList<PgpPrivateKey>> metadataKeys) =>
+        entry.MetadataKeyType != SharedKey ? own : metadataKeys.GetValueOrDefault(entry.MetadataKeyId ?? "");
+
+    /// <summary>
+    /// The organisation's metadata keys, fetched when <paramref name="entries"/> need one that is not known yet. They
+    /// stay in memory until the session locks. Entries stay unreadable when the server does not hand them out.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, IList<PgpPrivateKey>>> MetadataKeysForAsync(
+        IEnumerable<PassboltResourceEntry> entries, CancellationToken ct)
+    {
+        var known = _metadataKeys;
+        var wanted = entries.Where(e => e.Metadata != null && e.MetadataKeyType == SharedKey).Select(e => e.MetadataKeyId ?? "").ToHashSet();
+        if (wanted.All(id => known?.ContainsKey(id) == true)) return known ?? [];
+
+        IReadOnlyList<PassboltMetadataKey> listed;
+        try { listed = await RetryOnExpiredTokenAsync(() => _client.ListMetadataKeysAsync(_config.Passbolt.UserId!, _accessToken!, ct), ct); }
+        catch (PassboltException ex) when (IsUnlocked && !ct.IsCancellationRequested)
+        {
+            _log.Error("Passbolt: the shared metadata keys could not be fetched", ex);
+            return known ?? [];
+        }
+        ct.ThrowIfCancellationRequested();
+        var own = _privateKeys!;
+        string domain = NormalizeDomain(_config.Passbolt.ServerUrl!);
+        var opened = await Task.Run(() =>
+        {
+            var result = new Dictionary<string, IList<PgpPrivateKey>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var key in listed) result[key.Id] = OpenMetadataKey(key, own, domain);
+            foreach (string id in wanted) result.TryAdd(id, []); // unknown to the server: do not ask for it every time
+            return result;
+        }, ct);
+        ct.ThrowIfCancellationRequested(); // locked meanwhile: keep nothing
+        return _metadataKeys = opened;
+    }
+
+    /// <summary>
+    /// Decrypts this user's copy of a metadata key. It has to be for this server and be the key that is listed. Who
+    /// signed the copy is not checked: like the rest of the metadata, it is as trustworthy as the Passbolt server.
+    /// </summary>
+    private IList<PgpPrivateKey> OpenMetadataKey(PassboltMetadataKey key, IList<PgpPrivateKey> own, string domain)
+    {
+        foreach (string copy in key.PrivateKeys)
+        {
+            byte[]? bytes = null;
+            try
+            {
+                bytes = PgpHelper.DecryptAndVerify(Encoding.UTF8.GetBytes(copy), own, null).Data;
+                using var document = JsonDocument.Parse(bytes);
+                var root = document.RootElement;
+                if (ReadString(root, "object_type") != "PASSBOLT_METADATA_PRIVATE_KEY" ||
+                    ReadString(root, "armored_key") is not { Length: > 0 } armored ||
+                    !string.Equals(NormalizeDomain(ReadString(root, "domain") ?? ""), domain, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var ring = PgpHelper.ParseSecretKeyRing(armored);
+                string actual = PgpHelper.FingerprintHex(ring.GetPublicKey());
+                if (!PgpHelper.FingerprintsMatch(actual, key.Fingerprint) ||
+                    !PgpHelper.FingerprintsMatch(actual, ReadString(root, "fingerprint") ?? "")) continue;
+                using var passphrase = new SecretValue(ReadString(root, "passphrase") ?? "");
+                return PgpHelper.ExtractPrivateKeys(ring, passphrase);
+            }
+            catch (Exception ex) when (ex is PassboltException or JsonException or PgpException)
+            {
+                _log.Error("Passbolt: a shared metadata key could not be opened", ex);
+            }
+            finally { if (bytes != null) Array.Clear(bytes); }
+        }
+        return [];
     }
 
     private static (string? Name, string? Username, IReadOnlyList<string> Uris) DecryptMetadata(string armored,
@@ -328,6 +409,7 @@ public sealed class PassboltSession : IDisposable
         _accessToken = null;
         _refreshToken = null;
         _privateKeys = null;
+        _metadataKeys = null;
         previous.Cancel();
         previous.Dispose();
         StateChanged?.Invoke();
@@ -345,10 +427,17 @@ public sealed class PassboltSession : IDisposable
             throw new PassboltException("The selected resource has no password.");
         if (string.IsNullOrWhiteSpace(username))
         {
-            var metadata = await _client.GetMetadataAsync(resourceId, _accessToken!, ct);
+            var entry = await _client.GetMetadataAsync(resourceId, _accessToken!, ct);
             ct.ThrowIfCancellationRequested();
-            username = metadata.Metadata == null ? metadata.Username :
-                FirstMatch(DecryptFields(metadata.Metadata), "username");
+            username = entry.Username;
+            if (entry.Metadata != null)
+            {
+                var metadataKeys = await MetadataKeysForAsync([entry], ct);
+                ct.ThrowIfCancellationRequested();
+                if (KeysFor(entry, _privateKeys!, metadataKeys) is not { Count: > 0 } usable)
+                    throw new PassboltException("This entry is encrypted with a shared key that your Passbolt account cannot open.");
+                username = DecryptMetadata(entry.Metadata, usable).Username;
+            }
         }
         if (string.IsNullOrWhiteSpace(username))
             throw new PassboltException("Set a username on the Passbolt resource.");

@@ -18,7 +18,16 @@ public abstract class ConnectionNode : ObservableObject
     public string Name
     {
         get => _name;
-        set => SetProperty(ref _name, value);
+        set => SetProperty(ref _name, value ?? "Untitled"); // config.json can be edited by hand
+    }
+
+    private bool _isFavorite;
+
+    /// <summary>Shown above the connection tree.</summary>
+    public bool IsFavorite
+    {
+        get => _isFavorite;
+        set => SetProperty(ref _isFavorite, value);
     }
 
     public abstract string KindLabel { get; }
@@ -39,6 +48,21 @@ public sealed class FolderNode : ConnectionNode
         get => _children;
         set => SetProperty(ref _children, value ?? throw new ArgumentNullException(nameof(value)));
     }
+
+    private HostEnvironment _environment;
+
+    /// <summary>What the servers in here are used for; <see cref="HostEnvironment.None"/> leaves it to the folder above.</summary>
+    public HostEnvironment Environment
+    {
+        get => _environment;
+        set => SetProperty(ref _environment, Enum.IsDefined(value) ? value : HostEnvironment.None); // config.json can be edited by hand
+    }
+
+    /// <summary>Settings for the RDP connections in here, null for none.</summary>
+    public FolderRdpSettings? Rdp { get; set; }
+
+    /// <summary>Settings for the SSH connections in here, null for none.</summary>
+    public FolderSshSettings? Ssh { get; set; }
 
     public override string KindLabel => "Folder";
 
@@ -65,6 +89,26 @@ public abstract class CredentialConnection : ConnectionNode
     {
         get => _passboltResourceId;
         set => SetProperty(ref _passboltResourceId, value);
+    }
+
+    private bool _inheritSignIn;
+    private bool _inheritPort;
+
+    /// <summary>
+    /// Take the sign-in from the nearest folder that sets one. The connection's own sign-in fields are then unused:
+    /// read a connection through <see cref="Services.FolderDefaults"/> before connecting.
+    /// </summary>
+    public bool InheritSignIn
+    {
+        get => _inheritSignIn;
+        set => SetProperty(ref _inheritSignIn, value);
+    }
+
+    /// <summary>Take the port from the nearest folder that sets one.</summary>
+    public bool InheritPort
+    {
+        get => _inheritPort;
+        set => SetProperty(ref _inheritPort, value);
     }
 }
 
@@ -144,7 +188,7 @@ public sealed class RdpConnection : CredentialConnection
     public string Host
     {
         get => _host;
-        set => SetProperty(ref _host, value);
+        set => SetProperty(ref _host, value ?? "");
     }
 
     public int Port
@@ -205,6 +249,15 @@ public sealed class RdpConnection : CredentialConnection
         set => SetProperty(ref _redirectDrives, value);
     }
 
+    private bool _inheritSharing;
+
+    /// <summary>Take clipboard, printers, drives and monitors from the nearest folder that sets them.</summary>
+    public bool InheritSharing
+    {
+        get => _inheritSharing;
+        set => SetProperty(ref _inheritSharing, value);
+    }
+
     public override string KindLabel => "RDP";
 }
 
@@ -218,7 +271,7 @@ public sealed class SshConnection : CredentialConnection
     public string Host
     {
         get => _host;
-        set => SetProperty(ref _host, value);
+        set => SetProperty(ref _host, value ?? "");
     }
 
     public int Port
@@ -243,6 +296,30 @@ public sealed class SshConnection : CredentialConnection
         set => SetProperty(ref _username, value);
     }
 
+    private string? _keyFile;
+
+    /// <summary>
+    /// Path of a private key file to sign in with instead of a password. RDP Hero reads the file when it connects and
+    /// keeps neither the key nor its passphrase. Never a password sign-in while this is not null.
+    /// </summary>
+    public string? KeyFile
+    {
+        get => _keyFile;
+        set => SetProperty(ref _keyFile, KeyFilePath.ToStore(value));
+    }
+
+    private string? _keyPassphraseResourceId;
+
+    /// <summary>
+    /// Passbolt entry with the passphrase of <see cref="KeyFile"/>. Not <see cref="CredentialConnection.PassboltResourceId"/>:
+    /// that one's password goes to the server, and a passphrase must never.
+    /// </summary>
+    public string? KeyPassphraseResourceId
+    {
+        get => _keyPassphraseResourceId;
+        set => SetProperty(ref _keyPassphraseResourceId, KeyFilePath.EntryId(value));
+    }
+
     public override string KindLabel => "SSH";
 }
 
@@ -258,7 +335,7 @@ public sealed class SerialConnection : ConnectionNode
     public string PortName
     {
         get => _portName;
-        set => SetProperty(ref _portName, value);
+        set => SetProperty(ref _portName, value ?? "");
     }
 
     public int BaudRate

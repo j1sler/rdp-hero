@@ -15,6 +15,9 @@ public static class NodeCloner
         {
             case (FolderNode s, FolderNode t):
                 t.Name = s.Name;
+                t.Environment = s.Environment;
+                t.Rdp = s.Rdp?.Copy();
+                t.Ssh = s.Ssh?.Copy();
                 break;
             case (RdpConnection s, RdpConnection t):
                 t.Name = s.Name;
@@ -31,6 +34,9 @@ public static class NodeCloner
                 t.RedirectClipboard = s.RedirectClipboard;
                 t.RedirectPrinters = s.RedirectPrinters;
                 t.RedirectDrives = s.RedirectDrives;
+                t.InheritSignIn = s.InheritSignIn;
+                t.InheritPort = s.InheritPort;
+                t.InheritSharing = s.InheritSharing;
                 break;
             case (SshConnection s, SshConnection t):
                 t.Name = s.Name;
@@ -39,6 +45,10 @@ public static class NodeCloner
                 t.Username = s.Username;
                 t.AskForCredentials = s.AskForCredentials;
                 t.PassboltResourceId = s.PassboltResourceId;
+                t.KeyFile = s.KeyFile;
+                t.KeyPassphraseResourceId = s.KeyPassphraseResourceId;
+                t.InheritSignIn = s.InheritSignIn;
+                t.InheritPort = s.InheritPort;
                 break;
             case (SerialConnection s, SerialConnection t):
                 t.Name = s.Name;
@@ -78,7 +88,7 @@ public static class NodeCloner
 
     private static FolderNode CloneFolder(FolderNode folder)
     {
-        var clone = new FolderNode(folder.Name);
+        var clone = new FolderNode(folder.Name) { Environment = folder.Environment, Rdp = folder.Rdp?.Copy(), Ssh = folder.Ssh?.Copy() };
         foreach (var child in folder.Children)
         {
             clone.Children.Add(Clone(child));
@@ -104,6 +114,9 @@ public static class NodeCloner
         RedirectClipboard = rdp.RedirectClipboard,
         RedirectPrinters = rdp.RedirectPrinters,
         RedirectDrives = rdp.RedirectDrives,
+        InheritSignIn = rdp.InheritSignIn,
+        InheritPort = rdp.InheritPort,
+        InheritSharing = rdp.InheritSharing,
     };
 
     private static SshConnection CloneSsh(SshConnection ssh, Guid? id = null) => new()
@@ -115,6 +128,10 @@ public static class NodeCloner
         Username = ssh.Username,
         AskForCredentials = ssh.AskForCredentials,
         PassboltResourceId = ssh.PassboltResourceId,
+        KeyFile = ssh.KeyFile,
+        KeyPassphraseResourceId = ssh.KeyPassphraseResourceId,
+        InheritSignIn = ssh.InheritSignIn,
+        InheritPort = ssh.InheritPort,
     };
 
     private static SerialConnection CloneSerial(SerialConnection serial) => new()

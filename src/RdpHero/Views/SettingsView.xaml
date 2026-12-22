@@ -79,7 +79,7 @@
                         <ui:ToggleSwitch IsChecked="{Binding LockOnMinimize}"/>
                     </HeaderedContentControl>
                     <HeaderedContentControl Style="{StaticResource Row}" Header="Ask before closing connected sessions"
-                                            Tag="For a single tab and for the whole window.">
+                                            Tag="For a single tab and for the whole window. Production sessions always ask.">
                         <ui:ToggleSwitch IsChecked="{Binding ConfirmClose}"/>
                     </HeaderedContentControl>
                     <HeaderedContentControl Style="{StaticResource Row}" Header="Saved accounts" Tag="{Binding AccountsSummary}">
@@ -111,6 +111,14 @@
             <Border Style="{StaticResource Card}">
                 <StackPanel>
                     <TextBlock Text="Connections" Style="{StaticResource Heading}"/>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Reconnect when the network drops"
+                                            Tag="Waits until the server answers, then signs in again. Never after RDP Hero locked, and never when it would have to ask for something.">
+                        <ui:ToggleSwitch IsChecked="{Binding AutoReconnect}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Show recent connections"
+                                            Tag="Above the tree, next to your favourites. Turning it off forgets them.">
+                        <ui:ToggleSwitch IsChecked="{Binding ShowRecent}"/>
+                    </HeaderedContentControl>
                     <HeaderedContentControl Style="{StaticResource Row}" Header="Import"
                                             Tag="From mRemoteNG, Remote Desktop Connection Manager, MobaXterm, PuTTY, .rdp files or another RDP Hero.">
                         <Button Style="{StaticResource Action}" Content="Import…" Command="{Binding ImportCommand}"/>
@@ -168,7 +176,7 @@
                         <ui:ToggleSwitch IsChecked="{Binding Terminal.CopyOnSelect}"/>
                     </HeaderedContentControl>
                     <HeaderedContentControl Style="{StaticResource Row}" Header="Ask before pasting line breaks"
-                                            Tag="A shell can run each pasted line right away.">
+                                            Tag="A shell can run each pasted line right away. Production servers always ask.">
                         <ui:ToggleSwitch IsChecked="{Binding Terminal.WarnBeforeMultilinePaste}"/>
                     </HeaderedContentControl>
                 </StackPanel>

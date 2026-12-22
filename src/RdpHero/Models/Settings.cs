@@ -14,6 +14,8 @@ public sealed class RdpDefaults
 
     public bool MultiMonitor { get; set; }
 
+    public RdpDefaults Copy() => (RdpDefaults)MemberwiseClone();
+
     public RdpConnection ApplyTo(RdpConnection connection)
     {
         connection.RedirectClipboard = RedirectClipboard;

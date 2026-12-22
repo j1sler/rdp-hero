@@ -21,6 +21,8 @@ public partial class SerialSessionView : UserControl, ISessionView
         _profile = connection;
         Terminal.Logger = services.Log;
         Terminal.Settings = services.Config.Terminal;
+        Terminal.GuardedServer = () => services.EnvironmentOf(connection) == HostEnvironment.Production
+            ? $"{connection.Name} ({connection.PortName})" : null;
         Terminal.InputReceived += Send;
         Terminal.Failed += () =>
         {

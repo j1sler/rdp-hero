@@ -16,6 +16,13 @@
 
     <ui:FluentWindow.Resources>
         <views:NodeIconConverter x:Key="NodeIcon"/>
+        <views:EnvironmentConverter x:Key="Env"/>
+        <BooleanToVisibilityConverter x:Key="Visible"/>
+        <Style x:Key="Small" TargetType="Button" BasedOn="{StaticResource Capsule}">
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="Normal"/>
+        </Style>
     </ui:FluentWindow.Resources>
 
     <ui:FluentWindow.InputBindings>
@@ -106,12 +113,13 @@
                             </Button>
                             <TextBlock Text="Connections" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         </DockPanel>
-                        <Border Grid.Row="1" Margin="12,0,12,4" CornerRadius="17" Background="#52061120" BorderBrush="#21ECF6FF" BorderThickness="1">
+                        <StackPanel Grid.Row="1">
+                        <Border Margin="12,0,12,4" CornerRadius="17" Background="#52061120" BorderBrush="#21ECF6FF" BorderThickness="1">
                             <DockPanel Margin="10,1,9,1">
                                 <ui:SymbolIcon Symbol="Search24" FontSize="15" Opacity=".8" VerticalAlignment="Center"/>
                                 <TextBlock DockPanel.Dock="Right" Text="Ctrl K" VerticalAlignment="Center" FontSize="11" Foreground="#A1B6CC"/>
                                 <Grid>
-                                    <TextBlock Text="Search" Margin="8,0" VerticalAlignment="Center" Foreground="#ABC0D6" IsHitTestVisible="False">
+                                    <TextBlock Text="Search or type a server" Margin="8,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="#ABC0D6" IsHitTestVisible="False">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -128,6 +136,40 @@
                                 </Grid>
                             </DockPanel>
                         </Border>
+                        <!-- A server typed into the search box -->
+                        <DockPanel x:Name="QuickPanel" Margin="16,2,14,4" Visibility="{Binding HasQuick, Converter={StaticResource Visible}}">
+                            <Button x:Name="QuickSshButton" DockPanel.Dock="Right" Style="{StaticResource Small}" Content="SSH" Margin="4,0,0,0"
+                                    Command="{Binding QuickSshCommand}" Visibility="{Binding QuickOffersSsh, Converter={StaticResource Visible}}"/>
+                            <Button x:Name="QuickRdpButton" DockPanel.Dock="Right" Style="{StaticResource Small}" Content="RDP" Margin="6,0,0,0"
+                                    Command="{Binding QuickRdpCommand}" Visibility="{Binding QuickOffersRdp, Converter={StaticResource Visible}}"/>
+                            <TextBlock Text="{Binding QuickText}" TextWrapping="Wrap" FontSize="12" Foreground="#B4C7DD" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <!-- Favourites and recent connections -->
+                        <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="12,2,10,0">
+                            <ItemsControl x:Name="ShortcutList" ItemsSource="{Binding Shortcuts}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:ShortcutItem}">
+                                        <Button Style="{StaticResource Small}" Margin="0,0,5,5" ToolTip="{Binding Hint}"
+                                                AutomationProperties.Name="{Binding Name}"
+                                                Command="{Binding DataContext.OpenShortcutCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="7" Height="7" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                         Fill="{Binding Environment, Converter={StaticResource Env}}"
+                                                         Visibility="{Binding Environment, Converter={StaticResource Env}, ConverterParameter=Visible}"/>
+                                                <ui:SymbolIcon Symbol="Star24" FontSize="12" Margin="0,0,5,0" Foreground="#FFD479"
+                                                               Visibility="{Binding IsFavorite, Converter={StaticResource Visible}}"/>
+                                                <TextBlock Text="{Binding Name}" MaxWidth="150" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        </StackPanel>
             <TreeView x:Name="ConnectionTree" Grid.Row="2" Background="Transparent"
                       Margin="8" BorderThickness="0"
                       ItemsSource="{Binding RootNodes}"
@@ -156,6 +198,11 @@
                             <ui:SymbolIcon Symbol="{Binding Node, Converter={StaticResource NodeIcon}}"
                                            Foreground="#B4DBFF" FontSize="16" Margin="0,0,9,0" VerticalAlignment="Center"/>
                             <TextBlock Foreground="#EDF6FF" Text="{Binding Name}" FontSize="13" VerticalAlignment="Center"/>
+                            <Ellipse Width="7" Height="7" Margin="8,1,0,0" VerticalAlignment="Center" ToolTip="{Binding Environment}"
+                                     Fill="{Binding Environment, Converter={StaticResource Env}}"
+                                     Visibility="{Binding Environment, Converter={StaticResource Env}, ConverterParameter=Visible}"/>
+                            <TextBlock Text="{Binding EnvironmentLabel}" FontSize="11" Margin="5,0,0,0" VerticalAlignment="Center"
+                                       Foreground="{Binding Environment, Converter={StaticResource Env}}"/>
                         </StackPanel>
                     </HierarchicalDataTemplate>
                 </TreeView.Resources>
@@ -163,6 +210,7 @@
                 <TreeView.ContextMenu>
                     <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
                         <MenuItem Header="Open" Command="{Binding OpenSelectedCommand}"/>
+                        <MenuItem Header="{Binding FavoriteText}" Command="{Binding ToggleFavoriteCommand}"/>
                         <Separator/>
                         <MenuItem Header="New">
                             <MenuItem Header="New folder" Command="{Binding NewFolderCommand}"/>
@@ -320,7 +368,14 @@
                 <TabControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type vm:TabItemViewModel}">
                         <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="8" Height="8" Margin="0,0,7,0" VerticalAlignment="Center" ToolTip="{Binding Environment}"
+                                     Fill="{Binding Environment, Converter={StaticResource Env}}"
+                                     Visibility="{Binding Environment, Converter={StaticResource Env}, ConverterParameter=Visible}"/>
                             <TextBlock Foreground="#EDF6FF" Text="{Binding Title}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <Button Style="{StaticResource Small}" Content="Save" Padding="8,1" Margin="0,0,4,0"
+                                    Command="{Binding DataContext.SaveQuickConnectionCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    CommandParameter="{Binding}" ToolTip="Add this quick connection to the tree"
+                                    Visibility="{Binding IsTemporary, Converter={StaticResource Visible}}"/>
                             <Button Style="{StaticResource IconButton}" Padding="4,2" Margin="0"
                                     Command="{Binding DataContext.CloseTabCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                     CommandParameter="{Binding}"
@@ -332,7 +387,10 @@
                 </TabControl.ItemTemplate>
                 <TabControl.ContentTemplate>
                     <DataTemplate DataType="{x:Type vm:TabItemViewModel}">
-                        <ContentControl Content="{Binding Content}"/>
+                        <Border BorderBrush="{Binding Environment, Converter={StaticResource Env}}"
+                                BorderThickness="{Binding Environment, Converter={StaticResource Env}, ConverterParameter=Frame}">
+                            <ContentControl Content="{Binding Content}"/>
+                        </Border>
                     </DataTemplate>
                 </TabControl.ContentTemplate>
             </TabControl>

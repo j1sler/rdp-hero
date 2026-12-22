@@ -33,15 +33,24 @@ internal sealed class FakeDialogService : IDialogService
     /// <summary>The node last passed to <see cref="EditConnection"/>.</summary>
     public ConnectionNode? LastEditedNode { get; private set; }
 
-    public ConnectionNode? EditConnection(ConnectionNode node)
+    public IReadOnlyList<FolderNode> LastFolders { get; private set; } = [];
+
+    public ConnectionNode? EditConnection(ConnectionNode node, IReadOnlyList<FolderNode> folders)
     {
         LastEditedNode = node;
+        LastFolders = folders;
         return EditConnectionResponse;
     }
+
+    /// <summary>Runs while the fake prompt is "open", e.g. to simulate a Windows lock.</summary>
+    public Action? OnInput { get; set; }
+
+    public int PickFileCount { get; private set; }
 
     public string? Input(string title, string prompt, string initialValue)
     {
         InputPrompts.Add(prompt);
+        OnInput?.Invoke();
         return InputResponse;
     }
 
@@ -69,7 +78,11 @@ internal sealed class FakeDialogService : IDialogService
 
     public void Notice(string title, string message) => Notices.Add((title, message));
 
-    public string? PickFile(string title, string filter) => PickedFilePath;
+    public string? PickFile(string title, string filter)
+    {
+        PickFileCount++;
+        return PickedFilePath;
+    }
 
     /// <summary>Password returned by <see cref="PromptCredential"/>; null simulates cancel.</summary>
     public string? CredentialPassword { get; set; }

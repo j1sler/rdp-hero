@@ -6,6 +6,7 @@ using System.Windows.Forms.Integration;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using RdpHero.Models;
 
 namespace RdpHero.Views;
 
@@ -33,7 +34,8 @@ internal sealed class RdpFullScreenWindow : Window
     public event Action? DisconnectRequested;
 
     /// <summary>Full screen on the monitor that shows <paramref name="owner"/> (main or detached window).</summary>
-    public RdpFullScreenWindow(string title, Window? owner) : this(title, new Rect(0, 0, 400, 300), placeOnMonitorOf: owner)
+    public RdpFullScreenWindow(string title, Window? owner, HostEnvironment environment = HostEnvironment.None)
+        : this(title, new Rect(0, 0, 400, 300), placeOnMonitorOf: owner, environment)
     {
     }
 
@@ -41,7 +43,7 @@ internal sealed class RdpFullScreenWindow : Window
     {
     }
 
-    private RdpFullScreenWindow(string title, Rect ownerBounds, Window? placeOnMonitorOf)
+    private RdpFullScreenWindow(string title, Rect ownerBounds, Window? placeOnMonitorOf, HostEnvironment environment = HostEnvironment.None)
     {
         Title = title;
         WindowStyle = WindowStyle.None;
@@ -54,8 +56,8 @@ internal sealed class RdpFullScreenWindow : Window
         Top = ownerBounds.Top + Math.Max(0, ownerBounds.Height / 2 - 150);
         Width = 400;
         Height = 300;
-        Content = _root;
-        _bar = BuildBar(title);
+        Content = new Border { Child = _root, BorderBrush = EnvironmentStyle.BrushFor(environment), BorderThickness = EnvironmentStyle.Frame(environment) };
+        _bar = BuildBar(title, environment);
         if (placeOnMonitorOf != null)
             // Physical-pixel placement: right even when the monitors use different scaling.
             ScreenPlacement.PlaceOn(this, ScreenPlacement.ScreenOf(placeOnMonitorOf), fraction: 0.3, maximize: true);
@@ -103,10 +105,10 @@ internal sealed class RdpFullScreenWindow : Window
     public (int Width, int Height, uint ScalePercent) PixelSize()
     {
         var dpi = VisualTreeHelper.GetDpi(this);
-        return ((int)(ActualWidth * dpi.DpiScaleX), (int)(ActualHeight * dpi.DpiScaleY), (uint)Math.Round(dpi.DpiScaleX * 100));
+        return ((int)(_root.ActualWidth * dpi.DpiScaleX), (int)(_root.ActualHeight * dpi.DpiScaleY), (uint)Math.Round(dpi.DpiScaleX * 100));
     }
 
-    private Popup BuildBar(string title)
+    private Popup BuildBar(string title, HostEnvironment environment)
     {
         var exit = new Button { Content = "Exit full screen", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(12, 0, 6, 0) };
         exit.Click += (_, _) => ExitRequested?.Invoke();
@@ -134,8 +136,9 @@ internal sealed class RdpFullScreenWindow : Window
         {
             Child = row,
             Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x15, 0x23, 0x3A)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, 0x9E, 0xBF, 0xFC)),
-            BorderThickness = new Thickness(1, 0, 1, 1),
+            BorderBrush = environment == HostEnvironment.Production
+                ? EnvironmentStyle.BrushFor(environment) : new SolidColorBrush(Color.FromArgb(0x66, 0x9E, 0xBF, 0xFC)),
+            BorderThickness = environment == HostEnvironment.Production ? new Thickness(3, 0, 3, 3) : new Thickness(1, 0, 1, 1),
             CornerRadius = new CornerRadius(0, 0, 12, 12),
             Padding = new Thickness(16, 6, 8, 8),
         };

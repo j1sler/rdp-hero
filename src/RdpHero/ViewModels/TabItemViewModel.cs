@@ -24,6 +24,25 @@ public sealed partial class TabItemViewModel : ObservableObject, IDisposable
 
     public bool IsConnected => Content is ISessionView { IsConnected: true };
 
+    private HostEnvironment _environment;
+    private bool _isTemporary;
+
+    /// <summary>What the server is used for, as the folders say. Kept up to date by the main view model.</summary>
+    public HostEnvironment Environment
+    {
+        get => _environment;
+        set => SetProperty(ref _environment, value);
+    }
+
+    /// <summary>A quick connection that is not in the tree.</summary>
+    public bool IsTemporary
+    {
+        get => _isTemporary;
+        set => SetProperty(ref _isTemporary, value);
+    }
+
+    public LiveServer? Live => (Content as ISessionView)?.Live;
+
     public string Title => Connection.Name;
 
     public FrameworkElement? Content

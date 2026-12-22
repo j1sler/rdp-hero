@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using RdpHero.Models;
 
 namespace RdpHero.Views;
 
@@ -27,7 +28,7 @@ internal sealed class RdpDetachedWindow : Window
     public event Action? FullScreenRequested;
     public event Action? DisconnectRequested;
 
-    public RdpDetachedWindow(string title, Window? mainWindow)
+    public RdpDetachedWindow(string title, Window? mainWindow, HostEnvironment environment = HostEnvironment.None)
     {
         Title = title;
         Background = new SolidColorBrush(Color.FromRgb(0x0A, 0x12, 0x20));
@@ -56,7 +57,7 @@ internal sealed class RdpDetachedWindow : Window
         DockPanel.SetDock(bar, Dock.Top);
         root.Children.Add(bar);
         root.Children.Add(Display);
-        Content = root;
+        Content = new Border { Child = root, BorderBrush = EnvironmentStyle.BrushFor(environment), BorderThickness = EnvironmentStyle.Frame(environment) };
 
         // Open on another monitor when there is one (that is usually why you detach), else beside RDP Hero.
         var mainScreen = ScreenPlacement.ScreenOf(mainWindow);

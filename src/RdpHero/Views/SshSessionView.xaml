@@ -17,6 +17,9 @@
             <DockPanel>
                 <Button DockPanel.Dock="Right" x:Name="Retry" Style="{StaticResource Capsule}" Padding="12,5"
                         Content="Reconnect" Margin="8,0,0,0" Click="Reconnect" Visibility="Collapsed"/>
+                <Button DockPanel.Dock="Right" x:Name="WaitButton" Style="{StaticResource Capsule}" Padding="12,5"
+                        Content="Connect when back" Margin="8,0,0,0" Click="WaitForServer" Visibility="Collapsed"
+                        ToolTip="For a server that restarts: waits until it answers again, then connects"/>
                 <TextBlock x:Name="StatusText" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#C5DDF4" />
             </DockPanel>
         </Border>

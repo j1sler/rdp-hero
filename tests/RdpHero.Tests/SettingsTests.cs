@@ -199,7 +199,7 @@ public sealed class SettingsUiTests
             var view = Assert.IsType<SettingsView>(Assert.Single(vm.Tabs).Content);
 
             var toggles = Find<Wpf.Ui.Controls.ToggleSwitch>(view).ToList();
-            Assert.Equal(10, toggles.Count);
+            Assert.Equal(12, toggles.Count);
             Assert.All(toggles, t => Assert.False(string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(t))));
             var minimize = toggles.Single(t => System.Windows.Automation.AutomationProperties.GetName(t) == "Lock when minimized");
             minimize.IsChecked = true;

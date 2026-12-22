@@ -17,34 +17,27 @@ public partial class ConnectionEditDialog : Window
         115200, 128000, 230400, 256000, 460800, 921600,
     ];
 
-    /// <summary>One entry of the "Sign in as" list.</summary>
-    private sealed record SignInOption(RdpSignIn Mode, Guid? AccountId, string Text);
-
     private readonly ConnectionNode _original;
     private readonly ConnectionNode _edited;
     private readonly AppServices? _services;
     private readonly AppConfig _config;
+    private readonly IReadOnlyList<FolderNode> _folders;
 
     public ConnectionNode? EditedNode { get; private set; }
 
-    public ConnectionEditDialog(ConnectionNode original, AppServices? services = null)
+    public ConnectionEditDialog(ConnectionNode original, AppServices? services = null, IReadOnlyList<FolderNode>? folders = null)
     {
         InitializeComponent();
         _original = original;
         _edited = NodeCloner.Clone(original);
         _services = services;
         _config = services?.Config ?? new AppConfig();
+        _folders = folders ?? [];
 
-        Title = original is FolderNode ? "Edit folder" : $"Edit {original.KindLabel} connection";
+        Title = $"Edit {original.KindLabel} connection";
 
         switch (_edited)
         {
-            case FolderNode:
-                Title = "Edit folder";
-                RdpPanel.Visibility = Visibility.Collapsed;
-                SshPanel.Visibility = Visibility.Collapsed;
-                SerialPanel.Visibility = Visibility.Collapsed;
-                break;
             case RdpConnection rdp:
                 RdpPanel.Visibility = Visibility.Visible;
                 PopulateRdp(rdp);
@@ -120,7 +113,7 @@ public partial class ConnectionEditDialog : Window
             if (!IsLoaded) return; // dialog closed meanwhile
             _suggestions = ServerSuggestions.From(listing.Entries, SuggestProtocol!, ExistingHosts());
             _suggestNote = listing.UnreadableCount > 0
-                ? $" {listing.UnreadableCount} entries use shared encrypted metadata and are not listed yet."
+                ? $" {listing.UnreadableCount} entries could not be decrypted and are not listed."
                 : "";
             _suggestionsLoaded = true;
             UpdateSuggestions();
@@ -162,6 +155,7 @@ public partial class ConnectionEditDialog : Window
             {
                 RdpHostBox.Text = s.Host;
                 RdpPortBox.Text = s.Port.ToString();
+                RdpFolderPortCheck.IsChecked = false;
                 // A URL for this exact service: Automatic finds it by itself. Otherwise pin the entry.
                 if (s.Verified) FillSignInOptions(RdpSignIn.Automatic, null);
                 else
@@ -174,6 +168,8 @@ public partial class ConnectionEditDialog : Window
             {
                 SshHostBox.Text = s.Host;
                 SshPortBox.Text = s.Port.ToString();
+                SshFolderPortCheck.IsChecked = SshFolderSignInCheck.IsChecked = false;
+                SshKeyBox.Text = "";
                 SshPassboltBox.Text = s.Verified ? "" : s.ResourceId;
                 SshAskCheck.IsChecked = false;
             }
@@ -199,11 +195,71 @@ public partial class ConnectionEditDialog : Window
         });
     }
 
-    public static ConnectionNode? Show(Window owner, ConnectionNode original, AppServices? services = null)
+    public static ConnectionNode? Show(Window owner, ConnectionNode original, AppServices? services = null,
+        IReadOnlyList<FolderNode>? folders = null)
     {
-        var dialog = new ConnectionEditDialog(original, services) { Owner = owner };
+        var dialog = new ConnectionEditDialog(original, services, folders) { Owner = owner };
         dialog.ShowDialog();
         return dialog.EditedNode;
+    }
+
+    // --------------------------------------------------------- from the folder
+
+    /// <summary>Offers the folder's value when a folder sets one, or when the connection already follows it.</summary>
+    private static void OfferFolder(CheckBox box, FolderNode? folder, bool inherits, Func<FolderNode, string> text)
+    {
+        if (folder == null && !inherits) return;
+        box.Visibility = Visibility.Visible;
+        // A TextBlock: as plain text, "_" would mark an access key and disappear.
+        box.Content = new TextBlock
+        {
+            Text = folder == null ? "From the folder (none sets it)" : $"From the folder \"{folder.Name}\": {text(folder)}",
+            TextWrapping = TextWrapping.Wrap,
+        };
+        box.IsChecked = inherits;
+    }
+
+    private void Inherit_Changed(object sender, RoutedEventArgs e)
+    {
+        RdpPortBox.IsEnabled = RdpFolderPortCheck.IsChecked != true;
+        RdpSharingPanel.Visibility = RdpFolderSharingCheck.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
+        SshPortBox.IsEnabled = SshFolderPortCheck.IsChecked != true;
+        SshSignInPanel.Visibility = SshFolderSignInCheck.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private string DescribeSharing(RdpDefaults sharing)
+    {
+        bool production = FolderDefaults.EnvironmentOf(_folders) == HostEnvironment.Production;
+        var parts = new List<string>();
+        if (sharing.RedirectClipboard) parts.Add("clipboard");
+        if (sharing.RedirectPrinters) parts.Add("printers");
+        if (sharing.RedirectDrives && !production) parts.Add("drives");
+        if (sharing.MultiMonitor) parts.Add("all monitors");
+        return parts.Count == 0 ? "nothing shared" : string.Join(", ", parts);
+    }
+
+    private static string DescribeSsh(FolderSshSettings ssh) => ssh.AskForCredentials ? "ask every time" : string.Join(", ", new[]
+    {
+        ssh.Username, ssh.KeyFile == null ? null : "key " + System.IO.Path.GetFileName(ssh.KeyFile),
+        ssh.KeyFile != null || ssh.PassboltResourceId == null ? null : "Passbolt entry",
+    }.OfType<string>().DefaultIfEmpty("automatic"));
+
+    /// <summary>Text of the "as the folder says" choice; null when no folder says anything and it is not chosen.</summary>
+    private string? FolderSignInText()
+    {
+        if (_edited is not RdpConnection rdp) return null;
+        var folder = FolderDefaults.SignInFolder(_folders, rdp);
+        if (folder?.Rdp is not { } settings) return rdp.InheritSignIn ? "From the folder (none sets it: Automatic)" : null;
+        string what = settings.SignIn switch
+        {
+            RdpSignIn.Account => _config.FindAccount(settings.AccountId)?.DisplayName ?? "an account that was removed",
+            RdpSignIn.Passbolt => "fixed Passbolt entry",
+            RdpSignIn.Ask => "ask every time",
+            RdpSignIn.RemoteCredentialGuard => "current Windows user (Remote Credential Guard)",
+            RdpSignIn.RestrictedAdmin => "current Windows user (Restricted Admin)",
+            _ => "Automatic",
+        };
+        return $"From the folder \"{folder.Name}\": {what}";
     }
 
     // ------------------------------------------------------------------ RDP
@@ -219,27 +275,16 @@ public partial class ConnectionEditDialog : Window
         RdpPrintersCheck.IsChecked = rdp.RedirectPrinters;
         RdpDrivesCheck.IsChecked = rdp.RedirectDrives;
         RdpMultiMonitorCheck.IsChecked = rdp.MultiMonitor;
-        FillSignInOptions(rdp.SignIn, rdp.AccountId);
+        FillSignInOptions(rdp.SignIn, rdp.AccountId, rdp.InheritSignIn);
+        OfferFolder(RdpFolderPortCheck, FolderDefaults.PortFolder(_folders, rdp), rdp.InheritPort, f => f.Rdp!.Port.ToString()!);
+        OfferFolder(RdpFolderSharingCheck, FolderDefaults.SharingFolder(_folders), rdp.InheritSharing, f => DescribeSharing(f.Rdp!.Sharing!));
     }
 
-    private void FillSignInOptions(RdpSignIn mode, Guid? accountId)
+    private void FillSignInOptions(RdpSignIn mode, Guid? accountId, bool inherit = false)
     {
-        var defaultAccount = _config.FindAccount(_config.DefaultAccountId);
-        var options = new List<SignInOption>
-        {
-            new(RdpSignIn.Automatic, null, defaultAccount == null
-                ? "Automatic"
-                : $"Automatic (default: {defaultAccount.DisplayName})"),
-        };
-        options.AddRange(_config.Accounts.Select(a => new SignInOption(RdpSignIn.Account, a.Id, a.DisplayName)));
-        options.Add(new(RdpSignIn.Passbolt, null, "Passbolt entry (fixed ID)"));
-        options.Add(new(RdpSignIn.Ask, null, "Ask every time"));
-        options.Add(new(RdpSignIn.RemoteCredentialGuard, null, "Current Windows user (Remote Credential Guard)"));
-        options.Add(new(RdpSignIn.RestrictedAdmin, null, "Current Windows user (Restricted Admin)"));
+        var options = SignInOption.All(_config, FolderSignInText());
         RdpSignInBox.ItemsSource = options;
-        RdpSignInBox.SelectedItem =
-            options.FirstOrDefault(o => o.Mode == mode && (mode != RdpSignIn.Account || o.AccountId == accountId))
-            ?? options[0];
+        RdpSignInBox.SelectedItem = SignInOption.Select(options, mode, accountId, inherit);
         UpdateSignIn();
     }
 
@@ -261,6 +306,7 @@ public partial class ConnectionEditDialog : Window
             : "asking for a username and password";
         RdpSignInHint.Text = option.Mode switch
         {
+            _ when option.Inherit => "Changes with the folder. RDP Hero asks before a change there sends a stored sign-in to other servers.",
             RdpSignIn.Automatic when passboltReady =>
                 $"Uses the Passbolt entry whose URL or name matches the host. If none matches, falls back to {fallback}" +
                 (defaultAccount != null ? " after asking once per server." : "."),
@@ -278,13 +324,13 @@ public partial class ConnectionEditDialog : Window
             _ => "Uses your Windows sign-in; credentials stay on this PC. The server must allow Restricted Admin mode.",
         };
         RdpPassboltPanel.Visibility = option.Mode == RdpSignIn.Passbolt ? Visibility.Visible : Visibility.Collapsed;
-        RdpUserPanel.Visibility = option.Mode is RdpSignIn.Passbolt or RdpSignIn.Ask or RdpSignIn.Automatic
+        RdpUserPanel.Visibility = !option.Inherit && option.Mode is RdpSignIn.Passbolt or RdpSignIn.Ask or RdpSignIn.Automatic
             ? Visibility.Visible : Visibility.Collapsed;
         // Automatic: only the domain, used when a Passbolt username has none (otherwise Windows sends
         // this PC's account domain, e.g. "MicrosoftAccount\user", and the server rejects the sign-in).
         RdpUsernameColumn.Visibility = option.Mode == RdpSignIn.Automatic ? Visibility.Collapsed : Visibility.Visible;
         RdpDomainLabel.Text = option.Mode == RdpSignIn.Automatic ? "Domain for Passbolt usernames without one" : "Domain (optional)";
-        RdpFindButton.Visibility = passboltReady && option.Mode is RdpSignIn.Automatic or RdpSignIn.Passbolt
+        RdpFindButton.Visibility = passboltReady && !option.Inherit && option.Mode is RdpSignIn.Automatic or RdpSignIn.Passbolt
             ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -294,7 +340,7 @@ public partial class ConnectionEditDialog : Window
         var picked = AccountsDialog.Show(this, _config, startWithNew: _config.Accounts.Count == 0);
         _services?.SaveConfig();
         bool selectPicked = picked != null && (current.Mode == RdpSignIn.Account || _config.Accounts.Count == 1);
-        FillSignInOptions(selectPicked ? RdpSignIn.Account : current.Mode, selectPicked ? picked!.Id : current.AccountId);
+        FillSignInOptions(selectPicked ? RdpSignIn.Account : current.Mode, selectPicked ? picked!.Id : current.AccountId, inherit: !selectPicked && current.Inherit);
     }
 
     private async void FindPassbolt_Click(object sender, RoutedEventArgs e)
@@ -313,7 +359,7 @@ public partial class ConnectionEditDialog : Window
             int.TryParse(RdpPortBox.Text.Trim(), out int port);
             var search = await _services.Passbolt.SearchAsync(host, NameBox.Text.Trim(), "rdp", port > 0 ? port : 3389);
             string? note = search.UnreadableCount > 0
-                ? $"{search.UnreadableCount} entries use shared encrypted metadata, which RDP Hero cannot read yet."
+                ? $"{search.UnreadableCount} entries could not be decrypted."
                 : null;
             if (search.Matches.Count == 0)
             {
@@ -340,23 +386,17 @@ public partial class ConnectionEditDialog : Window
 
     private bool TryApplyRdp(RdpConnection rdp)
     {
-        string host = (RdpHostBox.Text ?? "").Trim();
-        if (host.Length == 0)
-        {
-            MessageBox.Show(this, "Host must not be empty.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return false;
-        }
+        if (!DialogFields.ReadHost(this, RdpHostBox, out string host)) return false;
 
-        if (!int.TryParse((RdpPortBox.Text ?? "").Trim(), out int port) || port is < 1 or > 65535)
-        {
-            MessageBox.Show(this, "Port must be a number between 1 and 65535.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return false;
-        }
+        if (!DialogFields.ReadPort(this, RdpPortBox, out int port)) return false;
 
         var option = SelectedSignIn;
-        if (option.Mode == RdpSignIn.Passbolt && !ValidateResource(RdpPassboltBox, required: true)) return false;
+        if (option.Mode == RdpSignIn.Passbolt && !DialogFields.ReadResource(this, RdpPassboltBox, required: true, out _)) return false;
         bool keepUser = option.Mode is RdpSignIn.Passbolt or RdpSignIn.Ask;
-        bool keepDomain = keepUser || option.Mode == RdpSignIn.Automatic;
+        bool keepDomain = !option.Inherit && (keepUser || option.Mode == RdpSignIn.Automatic);
+        rdp.InheritSignIn = option.Inherit;
+        rdp.InheritPort = RdpFolderPortCheck.IsChecked == true;
+        rdp.InheritSharing = RdpFolderSharingCheck.IsChecked == true;
         rdp.Host = host;
         rdp.Port = port;
         rdp.Username = keepUser ? EmptyToNull(RdpUsernameBox.Text) : null;
@@ -378,44 +418,50 @@ public partial class ConnectionEditDialog : Window
         SshUsernameBox.Text = ssh.Username ?? "";
         SshAskCheck.IsChecked = ssh.AskForCredentials;
         SshPassboltBox.Text = ssh.PassboltResourceId ?? "";
+        SshKeyBox.Text = ssh.KeyFile ?? "";
+        SshPassphraseBox.Text = ssh.KeyPassphraseResourceId ?? "";
+        UpdateSshHint();
+        OfferFolder(SshFolderPortCheck, FolderDefaults.PortFolder(_folders, ssh), ssh.InheritPort, f => f.Ssh!.Port.ToString()!);
+        OfferFolder(SshFolderSignInCheck, FolderDefaults.SignInFolder(_folders, ssh), ssh.InheritSignIn, f => "sign-in " + DescribeSsh(f.Ssh!));
+    }
+
+    private void SshKey_Changed(object sender, TextChangedEventArgs e) => UpdateSshHint();
+
+    private void UpdateSshHint()
+    {
+        bool key = SshKeyBox.Text.Trim().Length > 0;
+        // Two fields: the password of one entry goes to the server, the passphrase in the other never does.
+        SshPassboltPanel.Visibility = key ? Visibility.Collapsed : Visibility.Visible;
+        SshPassphrasePanel.Visibility = key ? Visibility.Visible : Visibility.Collapsed;
+        SshHint.Text = key
+            ? "RDP Hero saves the path only. It reads the key when it connects and asks for the passphrase, unless Passbolt has it. Nothing of it is kept."
+            : "Leave empty to use the Passbolt entry whose URL or name matches the host, or to type a username and password when connecting.";
+    }
+
+    private void BrowseKey_Click(object sender, RoutedEventArgs e)
+    {
+        if (DialogFields.PickKeyFile(this) is { } path) SshKeyBox.Text = path;
     }
 
     private bool TryApplySsh(SshConnection ssh)
     {
-        string host = (SshHostBox.Text ?? "").Trim();
-        if (host.Length == 0)
-        {
-            MessageBox.Show(this, "Host must not be empty.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return false;
-        }
+        if (!DialogFields.ReadHost(this, SshHostBox, out string host)) return false;
 
-        if (!int.TryParse((SshPortBox.Text ?? "").Trim(), out int port) || port is < 1 or > 65535)
-        {
-            MessageBox.Show(this, "Port must be a number between 1 and 65535.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return false;
-        }
-
-        if (!ValidateResource(SshPassboltBox, required: false)) return false;
+        if (!DialogFields.ReadPort(this, SshPortBox, out int port)) return false;
+        if (!DialogFields.ReadKeyFile(this, SshKeyBox, out string? keyFile) ||
+            !DialogFields.ReadResource(this, keyFile == null ? SshPassboltBox : SshPassphraseBox, required: false, out string? entry)) return false;
+        if (SshFolderSignInCheck.IsChecked != true && SshAskCheck.IsChecked != true &&
+            !DialogFields.MayDropKey(this, FolderDefaults.Resolve((SshConnection)_original, _folders).KeyFile, keyFile)) return false;
+        ssh.InheritPort = SshFolderPortCheck.IsChecked == true;
+        ssh.InheritSignIn = SshFolderSignInCheck.IsChecked == true;
+        ssh.KeyFile = keyFile;
+        ssh.PassboltResourceId = keyFile == null ? entry : null;
+        ssh.KeyPassphraseResourceId = keyFile == null ? null : entry;
         ssh.Host = host;
         ssh.Port = port;
         ssh.Username = EmptyToNull(SshUsernameBox.Text);
         ssh.AskForCredentials = SshAskCheck.IsChecked == true;
-        ssh.PassboltResourceId = EmptyToNull(SshPassboltBox.Text);
         return true;
-    }
-
-    private bool ValidateResource(TextBox field, bool required)
-    {
-        string text = field.Text.Trim();
-        if (!required && text.Length == 0) return true;
-        if (Guid.TryParse(text, out var id) && id != Guid.Empty)
-        {
-            field.Text = id.ToString();
-            return true;
-        }
-        MessageBox.Show(this, "Enter the resource UUID from Passbolt.", "Passbolt");
-        field.Focus();
-        return false;
     }
 
     // --------------------------------------------------------------- Serial
@@ -508,7 +554,7 @@ public partial class ConnectionEditDialog : Window
         };
         if (!valid) return;
 
-        if (LoginService.CredentialKeptForNewServer(_original, _edited, _config) is { } credential &&
+        if (LoginService.CredentialKeptForNewServer(_original, _edited, _config, _folders) is { } credential &&
             !ConfirmDialog.Show(this, "Keep the sign-in for the new server?",
                 $"The host or port changed, but this connection still signs in with {credential}. " +
                 "Its password will be sent to the new server.\n\nKeep it? Choose No to pick another sign-in."))

@@ -61,6 +61,7 @@
                     <TextBox x:Name="RdpPortBox" Padding="6,4"/>
                 </StackPanel>
             </Grid>
+            <CheckBox x:Name="RdpFolderPortCheck" Visibility="Collapsed" Checked="Inherit_Changed" Unchecked="Inherit_Changed"/>
             <TextBlock Text="Sign in as" Margin="0,10,0,4"/>
             <DockPanel>
                 <Button DockPanel.Dock="Right" Style="{StaticResource Capsule}" Content="Accounts…" Padding="12,4" Margin="8,0,0,0"
@@ -90,7 +91,8 @@
                 </StackPanel>
             </Grid>
             <TextBlock Text="Redirection and display" Margin="0,12,0,4"/>
-            <UniformGrid Columns="2">
+            <CheckBox x:Name="RdpFolderSharingCheck" Visibility="Collapsed" Checked="Inherit_Changed" Unchecked="Inherit_Changed"/>
+            <UniformGrid x:Name="RdpSharingPanel" Columns="2">
                 <CheckBox x:Name="RdpClipboardCheck" Content="Clipboard" Margin="0,0,16,6"/>
                 <CheckBox x:Name="RdpPrintersCheck" Content="Printers" Margin="0,0,16,6"/>
                 <CheckBox x:Name="RdpDrivesCheck" Content="Drives" Margin="0,0,16,6"/>
@@ -114,13 +116,27 @@
                     <TextBox x:Name="SshPortBox" Padding="6,4"/>
                 </StackPanel>
             </Grid>
+            <CheckBox x:Name="SshFolderPortCheck" Visibility="Collapsed" Checked="Inherit_Changed" Unchecked="Inherit_Changed"/>
+            <CheckBox x:Name="SshFolderSignInCheck" Visibility="Collapsed" Checked="Inherit_Changed" Unchecked="Inherit_Changed"/>
+            <StackPanel x:Name="SshSignInPanel">
             <TextBlock Text="Username (optional)" Margin="0,8,0,4"/>
             <TextBox x:Name="SshUsernameBox" Padding="6,4"/>
+            <TextBlock Text="Private key file (optional)" Margin="0,8,0,4"/>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource Capsule}" Content="Browse…" Padding="12,4" Margin="8,0,0,0" Click="BrowseKey_Click"/>
+                <TextBox x:Name="SshKeyBox" Padding="6,4" TextChanged="SshKey_Changed"/>
+            </DockPanel>
             <CheckBox x:Name="SshAskCheck" Content="Ask for the sign-in every time, never use Passbolt" Margin="0,8,0,0"/>
-            <TextBlock Text="Passbolt resource ID (optional)" Margin="0,8,0,4"/>
-            <TextBox x:Name="SshPassboltBox" Padding="6,4"/>
-            <TextBlock Margin="0,5,0,0" FontSize="12" Opacity="0.65" TextWrapping="Wrap"
-                       Text="Leave empty to use the Passbolt entry whose URL or name matches the host, or to type a username and password when connecting."/>
+            <StackPanel x:Name="SshPassboltPanel">
+                <TextBlock Text="Passbolt resource ID (optional)" Margin="0,8,0,4"/>
+                <TextBox x:Name="SshPassboltBox" Padding="6,4"/>
+            </StackPanel>
+            <StackPanel x:Name="SshPassphrasePanel" Visibility="Collapsed">
+                <TextBlock Text="Passbolt resource ID of the key's passphrase (optional)" Margin="0,8,0,4"/>
+                <TextBox x:Name="SshPassphraseBox" Padding="6,4"/>
+            </StackPanel>
+            <TextBlock x:Name="SshHint" Margin="0,5,0,0" FontSize="12" Opacity="0.65" TextWrapping="Wrap"/>
+            </StackPanel>
         </StackPanel>
 
         <!-- Serial fields -->

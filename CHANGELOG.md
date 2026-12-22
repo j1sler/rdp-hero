@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.2 (prototype) - unreleased
+## 0.3.2 (prototype) - 2026-12-22
 
 ### Security
 

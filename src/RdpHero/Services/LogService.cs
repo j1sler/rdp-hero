@@ -21,6 +21,8 @@ public sealed partial class LogService
         _logDir = logDir ?? Path.Combine(ConfigService.AppDataDir, "logs");
     }
 
+    public string LogDirectory => _logDir;
+
     /// <summary>Short id for a connection, e.g. "RDP 1a2b3c4d": the start of its "id" in config.json.</summary>
     public static string Tag(Models.ConnectionNode connection) => $"{connection.KindLabel} {connection.Id.ToString("N")[..8]}";
 

@@ -34,7 +34,7 @@ The Windows prototype uses .NET 10, WPF-UI and a dark glass-inspired layout.
 - **New connections** suggest servers from Passbolt (`ServerSuggestions`). The suggestions are entries with an `rdp://` or `ssh://` URL, a bare host URL, or a host-like name. Web URLs, other protocols and hosts already in the tree are skipped. Name and Host narrow the list as you type. Clicking a suggestion fills in name, host and port. If the URL is for this service, it sets Automatic sign-in; otherwise it pins the entry ID. A locked vault shows an unlock link and does not open a passphrase prompt by itself. Listing reads metadata only and never fetches a secret.
 - A domain-less username from Passbolt would make Windows send the domain of the local account (`MicrosoftAccount\user` on a Microsoft-account PC). The server then rejects it with code 2055. `DOMAIN\user` usernames are therefore split for RDP. Automatic sign-in also has a "Domain for Passbolt usernames without one" field.
 - Passbolt v4 plain metadata and v5 personal-key metadata can be searched. Entries encrypted with the organisation's shared metadata key are skipped and counted; reading them needs the metadata private key flow, which is not built yet.
-- Click the minutes beside the vault button to change the idle interval. Locking cancels vault requests and releases key and token references. Windows session lock, remote disconnect and exit also lock the vault. Authenticated protocol sessions stay open on vault lock. Close their tabs to disconnect.
+- The idle interval is in **Settings** (gear button or Ctrl+,). Locking cancels vault requests and releases key and token references. Windows session lock, remote disconnect and exit also lock the vault. Authenticated protocol sessions stay open on vault lock. Close their tabs to disconnect.
 
 ### RDP and Serial
 
@@ -89,6 +89,7 @@ src\RdpHero\
   Models\
     ConnectionNodes.cs     ConnectionNode (abstract, polymorphic $type) → FolderNode / RdpConnection / SshConnection / SerialConnection
     AppConfig.cs           Version, PassboltSettings, UiSettings, Connections
+    Settings.cs            RdpDefaults, TerminalSettings (setters limit hand-edited values)
   Services\
     ConfigService.cs       %APPDATA%\RdpHero\config.json, atomic save, corrupt-file backup, injectable dir for tests
     LogService.cs          %APPDATA%\RdpHero\logs\rdphero-yyyyMMdd.log, never throws
@@ -107,6 +108,7 @@ src\RdpHero\
   ViewModels\
     TreeNodeViewModel.cs   tree wrapper + ExpansionTracker (collapsed-ids set) + TreeFilter.Build
     TabItemViewModel.cs    one open tab; disposes ISessionView
+    SettingsViewModel.cs   settings tab; every change is applied and saved at once
     MainViewModel.cs       all commands: open/close/next/prev tab, new folder/rdp/ssh/serial, edit, rename, delete, duplicate, move (drag&drop, cycle-safe)
   Views\
     ISessionView.cs        Cleanup() contract for session tabs
@@ -242,3 +244,11 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
 - **Change:** Added `docs/images/screenshot.png` to the README: the real window with demo connections and the offline terminal.
 - **Evidence:** Image checked for personal data and metadata.
 - **Next:** The terminal scrollbar is white and does not match the dark theme.
+
+### 2026-12-22: settings tab
+
+- **Status:** Done, released in 0.1.5.
+- **Change:** Settings tab for security, Passbolt, new RDP connections, the terminal, trusted SSH servers and files. Terminal copy and paste go through RDP Hero, which asks before pasting line breaks. The Passbolt key and `known_hosts.json` now follow the config folder, so tests never touch the real ones.
+- **Evidence:** 131 tests pass, 10 of them new. They cover live font changes and real pastes through WebView2. The lab SSH test checks the connected state behind the close question.
+- **Unverified:** The close question with a live RDP session and with serial hardware.
+- **Next:** Server certificate check before NLA starts.

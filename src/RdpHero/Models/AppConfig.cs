@@ -15,6 +15,13 @@ public sealed class AppConfig
 
     public UiSettings Ui { get; set; } = new();
 
+    private TerminalSettings _terminal = new();
+    private RdpDefaults _rdpDefaults = new();
+
+    public TerminalSettings Terminal { get => _terminal; set => _terminal = value ?? new(); }
+
+    public RdpDefaults RdpDefaults { get => _rdpDefaults; set => _rdpDefaults = value ?? new(); }
+
     public ObservableCollection<ConnectionNode> Connections { get; set; } = new();
 
     /// <summary>Saved sign-in identities (username/domain only, never passwords).</summary>
@@ -56,6 +63,16 @@ public sealed class PassboltSettings
 
     /// <summary>True once the private key file has been imported (DPAPI protected).</summary>
     public bool KeyImported { get; set; }
+
+    /// <summary>Forgets the server, account and pinned key. In place: the API client holds this instance.</summary>
+    public void Reset()
+    {
+        ServerUrl = null;
+        Email = null;
+        UserId = null;
+        PinnedServerKeyFingerprint = null;
+        KeyImported = false;
+    }
 }
 
 public sealed class UiSettings
@@ -70,4 +87,9 @@ public sealed class UiSettings
 
     /// <summary>Idle minutes before the app locks and wipes secrets. 0 disables auto-lock.</summary>
     public int AutoLockMinutes { get; set; } = 15;
+
+    public bool LockOnMinimize { get; set; }
+
+    /// <summary>Ask before a tab or the window with a connected session closes.</summary>
+    public bool ConfirmClose { get; set; } = true;
 }

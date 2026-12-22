@@ -42,6 +42,8 @@ public partial class RdpSessionView : UserControl, ISessionView
         };
     }
 
+    public bool IsConnected => _host != null && _loggedIn;
+
     /// <summary>Where the control lives when it is not full screen.</summary>
     private Grid Home => _detached?.Display ?? Display;
 

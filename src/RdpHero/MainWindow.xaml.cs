@@ -12,6 +12,7 @@ public partial class MainWindow
     private readonly MainViewModel _viewModel;
     private Point _dragStart;
     private ConnectionNode? _dragNode;
+    private bool _windowsEnding;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -26,6 +27,10 @@ public partial class MainWindow
 
         PreviewKeyDown += OnPreviewKeyDown;
         Closing += OnClosing;
+        StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) _viewModel.OnMinimized(); };
+        var app = Application.Current;
+        app.SessionEnding += OnSessionEnding;
+        Closed += (_, _) => app.SessionEnding -= OnSessionEnding;
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
@@ -70,8 +75,17 @@ public partial class MainWindow
         return null;
     }
 
+    // Never hold up signing out or shutting down with a question.
+    private void OnSessionEnding(object sender, SessionEndingCancelEventArgs e) => _windowsEnding = true;
+
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        if (!_windowsEnding && !_viewModel.MayClose(_viewModel.Tabs))
+        {
+            e.Cancel = true;
+            return;
+        }
+
         var ui = _viewModel.Config.Ui;
         ui.WindowWidth = RestoreBounds.Width;
         ui.WindowHeight = RestoreBounds.Height;
@@ -97,8 +111,6 @@ public partial class MainWindow
         _dragStart = e.GetPosition(ConnectionTree);
         _dragNode = item?.DataContext is TreeNodeViewModel wrapper ? wrapper.Node : null;
     }
-
-    private void ChangeTimeout(object sender, RoutedEventArgs e) => _viewModel.ChangeTimeout();
 
     private void ShowMenu(object sender, RoutedEventArgs e)
     {

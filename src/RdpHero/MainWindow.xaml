@@ -20,6 +20,7 @@
 
     <ui:FluentWindow.InputBindings>
         <KeyBinding Modifiers="Control" Key="W" Command="{Binding CloseSelectedTabCommand}"/>
+        <KeyBinding Modifiers="Control" Key="OemComma" Command="{Binding OpenSettingsCommand}"/>
         <KeyBinding Key="Enter" Command="{Binding OpenSelectedCommand}"/>
         <KeyBinding Key="F2" Command="{Binding RenameSelectedCommand}"/>
         <KeyBinding Key="Delete" Command="{Binding DeleteSelectedCommand}"/>
@@ -195,8 +196,9 @@
                             </TextBlock.Style>
                         </TextBlock>
                         <DockPanel Grid.Row="3" Margin="12,8,12,12">
-                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" ToolTip="Auto-lock interval" Click="ChangeTimeout">
-                                <TextBlock Text="{Binding IdleLabel}"/>
+                            <Button x:Name="SettingsButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}"
+                                    ToolTip="Settings (Ctrl+,)" AutomationProperties.Name="Settings" Command="{Binding OpenSettingsCommand}">
+                                <ui:SymbolIcon Symbol="Settings24" FontSize="16"/>
                             </Button>
                             <Button x:Name="AccountsButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Margin="0,0,4,0"
                                     ToolTip="Saved accounts for signing in" Command="{Binding ManageAccountsCommand}">

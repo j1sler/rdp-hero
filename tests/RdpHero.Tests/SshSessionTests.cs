@@ -68,6 +68,9 @@ public sealed class SshSessionTests : IDisposable
         // Same server, no lock: the sign-in works, so the failure above came from the lock.
         using var normal = new SshSession(connection, Services(), store, (_, _) => true);
         normal.Connect(new ManualCredential("labssh", new SecretValue(password)));
+        Assert.True(normal.IsConnected);
+        normal.Send("exit\n");
+        Assert.True(SpinWait.SpinUntil(() => !normal.IsConnected, TimeSpan.FromSeconds(10)), "still connected after exit");
         Assert.True(store.TryGetKnown("localhost", 2222, out _));
 
         // Lock after the host key was accepted, just before the password goes out: the server gets a wiped

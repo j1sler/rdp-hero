@@ -20,6 +20,7 @@ internal sealed class TerminalPreview : UserControl, ISessionView
     {
         Content = _terminal;
         _terminal.Logger = services.Log;
+        _terminal.Settings = services.Config.Terminal;
         _browserDirectory = services.ConfigService.BrowserDirectory;
         Loaded += Start;
     }

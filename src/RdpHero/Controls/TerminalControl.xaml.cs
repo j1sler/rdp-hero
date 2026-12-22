@@ -4,14 +4,16 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Web.WebView2.Core;
+using RdpHero.Models;
 using RdpHero.Services;
+using RdpHero.Views.Dialogs;
 
 namespace RdpHero.Controls;
 
 /// <summary>
 /// xterm.js terminal hosted in WebView2. Talks to the JS side with
-/// WebView2 web messages: JS posts {type: ready|input|resize|ack}, C# posts
-/// {type: output|clear|reset} (output payload is base64 of UTF-8 bytes).
+/// WebView2 web messages: JS posts {type: ready|input|resize|ack|copy|paste}, C# posts
+/// {type: output|clear|reset|options|paste} (output payload is base64 of UTF-8 bytes).
 /// Output goes out one batch at a time; the page acknowledges a batch once it is drawn.
 /// All events fire on the UI thread.
 /// </summary>
@@ -37,12 +39,24 @@ public partial class TerminalControl : UserControl
     internal bool IsDrained => _output.Count == 0 && !_batchInFlight;
     private const string Page = "https://terminal.example/index.html";
 
+    /// <summary>Look and clipboard behaviour. Set before <see cref="InitializeAsync()"/>; later changes apply at once.</summary>
+    public TerminalSettings Settings { get; set; } = new();
+
+    /// <summary>Asks before text with line breaks is pasted. Replaceable for tests.</summary>
+    internal Func<string, bool>? ConfirmPaste { get; set; }
+
+    /// <summary>The Windows clipboard. Replaceable, so tests leave the real one alone.</summary>
+    internal Func<string> ReadClipboard { get; set; } = Clipboard.GetText;
+
+    internal Action<string> WriteClipboard { get; set; } = Clipboard.SetText;
+
     /// <summary>Optional logger for startup diagnostics.</summary>
     public LogService? Logger { get; set; }
 
     public void Close()
     {
         _ready.TrySetCanceled();
+        Settings.PropertyChanged -= OnSettingsChanged;
         _core = null;
         _output.Close();
         Web.Dispose();
@@ -105,6 +119,10 @@ public partial class TerminalControl : UserControl
                     or CoreWebView2ProcessFailedKind.BrowserProcessExited)
                     OnPageGone();
             };
+            // The page starts with the right font, so its first size report is already correct.
+            await _core.AddScriptToExecuteOnDocumentCreatedAsync($"window.rdpHeroOptions = {JsonSerializer.Serialize(PageOptions())};");
+            if (_ready.Task.IsCanceled) throw new OperationCanceledException();
+            Settings.PropertyChanged += OnSettingsChanged;
             _core.Navigate(Page);
             return await _ready.Task.WaitAsync(TimeSpan.FromSeconds(15));
         }
@@ -117,6 +135,47 @@ public partial class TerminalControl : UserControl
             ErrorText.Visibility = Visibility.Visible;
             throw;
         }
+    }
+
+    private object PageOptions() => new
+    {
+        fontFamily = $"'{Settings.FontFamily}', 'Cascadia Mono', Consolas, 'Courier New', monospace",
+        fontSize = Settings.FontSize,
+        scrollback = Settings.Scrollback,
+        cursorBlink = Settings.CursorBlink,
+        copyOnSelect = Settings.CopyOnSelect,
+        rightClickPaste = Settings.RightClickPaste,
+    };
+
+    private void OnSettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) =>
+        Post(new { type = "options", options = PageOptions() });
+
+    /// <summary>
+    /// The page never sees the clipboard by itself: it asks, and only gets text the user agreed to paste.
+    /// </summary>
+    private void PasteFromClipboard()
+    {
+        string text;
+        try { text = ReadClipboard(); }
+        catch (System.Runtime.InteropServices.ExternalException) { return; } // another program holds the clipboard
+        if (text.Length is 0 or > MaxInputChars || _core == null) return;
+        if (Settings.WarnBeforeMultilinePaste && text.AsSpan().IndexOfAny('\r', '\n') >= 0)
+        {
+            int lines = text.TrimEnd('\r', '\n').ReplaceLineEndings("\n").Split('\n').Length;
+            string message = (lines == 1 ? "The clipboard text ends with a line break." : $"The clipboard holds {lines} lines.") +
+                " The other side may run it right away.\n\nPaste it?";
+            bool agreed = ConfirmPaste?.Invoke(message) ??
+                (Window.GetWindow(this) is { } owner && ConfirmDialog.Show(owner, "Paste with line breaks?", message));
+            if (!agreed) return;
+        }
+        Post(new { type = "paste", data = text });
+    }
+
+    private void CopyToClipboard(string? text)
+    {
+        if (text is not { Length: > 0 and <= MaxInputChars }) return;
+        try { WriteClipboard(text); }
+        catch (System.Runtime.InteropServices.ExternalException) { } // another program holds the clipboard
     }
 
     private void OnPageGone()
@@ -186,6 +245,15 @@ public partial class TerminalControl : UserControl
                     _pageReady = true;
                     _ready.TrySetResult(IsValidSize(cols, rows) ? (cols, rows) : (80, 24));
                     Pump();
+                    break;
+
+                case "copy":
+                    CopyToClipboard(root.TryGetProperty("data", out var selection) ? selection.GetString() : null);
+                    break;
+
+                case "paste":
+                    // Later: WebView2 raises no further events while a dialog runs inside this handler.
+                    Dispatcher.BeginInvoke(PasteFromClipboard);
                     break;
 
                 case "ack":

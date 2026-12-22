@@ -1,3 +1,4 @@
+using System.IO;
 using RdpHero.Models;
 using RdpHero.Services.Passbolt;
 
@@ -61,7 +62,8 @@ public sealed class AppServices
         Log = log;
         Dialogs = dialogs;
 
-        KeyStore = new DpapiKeyStore();
+        HostKeys = new Ssh.HostKeyStore(Path.Combine(configService.ConfigDirectory, "known_hosts.json"));
+        KeyStore = new DpapiKeyStore(Path.Combine(configService.ConfigDirectory, "passbolt"));
         Passbolt = new PassboltSession(config, log, KeyStore, dialogs);
         Bootstrap = new PassboltBootstrap(config, Passbolt, log, dialogs, SaveConfig, KeyStore);
         Login = new LoginService(config, Passbolt, Bootstrap, dialogs, Credentials, SaveConfig);
@@ -72,7 +74,7 @@ public sealed class AppServices
 
     public ConfigService ConfigService { get; }
 
-    public Ssh.HostKeyStore HostKeys { get; } = new();
+    public Ssh.HostKeyStore HostKeys { get; }
 
     public LogService Log { get; }
 
@@ -124,6 +126,19 @@ public sealed class AppServices
         Passbolt.Lock();
         Credentials.Clear();
         foreach (var signIn in _signIns.ToList()) signIn.Stop();
+    }
+
+    /// <summary>
+    /// Locks, then deletes the protected private key and forgets the Passbolt server and account. Nothing on
+    /// the server changes. Throws when the key file cannot be deleted; the settings then stay as they were.
+    /// </summary>
+    public void RemovePassbolt()
+    {
+        LockAll();
+        KeyStore.Delete();
+        Config.Passbolt.Reset();
+        SaveConfig();
+        Log.Info("Passbolt setup removed from this PC.");
     }
 
     public void SaveConfig()

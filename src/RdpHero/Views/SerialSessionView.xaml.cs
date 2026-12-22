@@ -20,6 +20,7 @@ public partial class SerialSessionView : UserControl, ISessionView
         InitializeComponent();
         _profile = connection;
         Terminal.Logger = services.Log;
+        Terminal.Settings = services.Config.Terminal;
         Terminal.InputReceived += Send;
         Terminal.Failed += () =>
         {
@@ -31,6 +32,8 @@ public partial class SerialSessionView : UserControl, ISessionView
         Loaded += Start;
         Retry.IsEnabled = false;
     }
+
+    public bool IsConnected => _port != null;
 
     private async void Start(object sender, RoutedEventArgs e)
     {

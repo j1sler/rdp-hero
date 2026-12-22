@@ -1,0 +1,217 @@
+<UserControl x:Class="RdpHero.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             Foreground="#EDF6FF" FontSize="13">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible"/>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="CornerRadius" Value="18"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="{StaticResource GlassEdge}"/>
+            <Setter Property="Background" Value="{StaticResource GlassFill}"/>
+            <Setter Property="Padding" Value="20,14"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+        <Style x:Key="Heading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="#B4C7DD"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <!-- One setting: Header is its name, Tag the explanation, the content is the control on the right. -->
+        <Style x:Key="Row" TargetType="HeaderedContentControl">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="HeaderedContentControl">
+                        <DockPanel Margin="0,7" MinHeight="32">
+                            <ContentPresenter DockPanel.Dock="Right" VerticalAlignment="Center" Margin="18,0,0,0"/>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="HintText" Style="{StaticResource Hint}" Margin="0,1,0,0"
+                                           Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="{x:Null}">
+                                <Setter TargetName="HintText" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Screen readers get the name of the setting. -->
+        <Style TargetType="ui:ToggleSwitch" BasedOn="{StaticResource {x:Type ui:ToggleSwitch}}">
+            <Setter Property="AutomationProperties.Name"
+                    Value="{Binding Header, RelativeSource={RelativeSource AncestorType=HeaderedContentControl}}"/>
+        </Style>
+        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Width" Value="170"/>
+            <Setter Property="AutomationProperties.Name"
+                    Value="{Binding Header, RelativeSource={RelativeSource AncestorType=HeaderedContentControl}}"/>
+        </Style>
+        <Style x:Key="Action" TargetType="Button" BasedOn="{StaticResource Capsule}">
+            <Setter Property="Padding" Value="14,6"/>
+            <Setter Property="KeyboardNavigation.AcceptsReturn" Value="True"/>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel MaxWidth="760" Margin="6,4,18,12">
+            <TextBlock Text="Settings" FontSize="24" FontWeight="SemiBold" Margin="4,0,0,2"/>
+            <TextBlock Text="Changes apply right away." Style="{StaticResource Hint}" Margin="4,0,0,14"/>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Security" Style="{StaticResource Heading}"/>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Lock when idle"
+                                            Tag="Locks Passbolt, forgets typed passwords and stops unfinished sign-ins. Connected sessions stay open. Locking Windows always does this.">
+                        <ComboBox ItemsSource="{Binding AutoLockChoices}" DisplayMemberPath="Text" SelectedValuePath="Value"
+                                  SelectedValue="{Binding AutoLockMinutes}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Lock when minimized">
+                        <ui:ToggleSwitch IsChecked="{Binding LockOnMinimize}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Ask before closing connected sessions"
+                                            Tag="For a single tab and for the whole window.">
+                        <ui:ToggleSwitch IsChecked="{Binding ConfirmClose}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Saved accounts" Tag="{Binding AccountsSummary}">
+                        <Button Style="{StaticResource Action}" Content="Manage" Command="{Binding ManageAccountsCommand}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Servers allowed to use the default account"
+                                            Tag="{Binding ApprovedServersSummary}">
+                        <Button Style="{StaticResource Action}" Content="Forget all" Command="{Binding ForgetApprovedServersCommand}"/>
+                    </HeaderedContentControl>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Passbolt" Style="{StaticResource Heading}"/>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="{Binding PassboltState}" Tag="{Binding PassboltServer}">
+                        <Button Style="{StaticResource Action}" Content="{Binding PassboltAction}" Command="{Binding TogglePassboltCommand}"/>
+                    </HeaderedContentControl>
+                    <StackPanel Visibility="{Binding HasPassboltSetup, Converter={StaticResource Visible}}">
+                        <HeaderedContentControl Style="{StaticResource Row}" Header="Trusted server key" Tag="{Binding PassboltFingerprint}"/>
+                        <HeaderedContentControl Style="{StaticResource Row}" Header="Remove from this PC"
+                                                Tag="Deletes the protected private key and forgets the server. Use this to switch to another server or account.">
+                            <Button Style="{StaticResource Action}" Content="Remove" Command="{Binding RemovePassboltCommand}"/>
+                        </HeaderedContentControl>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="New Remote Desktop connections" Style="{StaticResource Heading}"/>
+                    <TextBlock Style="{StaticResource Hint}" Text="What a new connection starts with. Existing connections keep their own choices."/>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Share the clipboard"
+                                            Tag="The server can read what you copy on this PC, including passwords.">
+                        <ui:ToggleSwitch IsChecked="{Binding RdpClipboard}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Share printers">
+                        <ui:ToggleSwitch IsChecked="{Binding RdpPrinters}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Share drives"
+                                            Tag="The server can read and change files on this PC's drives.">
+                        <ui:ToggleSwitch IsChecked="{Binding RdpDrives}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Use all monitors">
+                        <ui:ToggleSwitch IsChecked="{Binding RdpMultiMonitor}"/>
+                    </HeaderedContentControl>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Terminal" Style="{StaticResource Heading}"/>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Font">
+                        <ComboBox ItemsSource="{Binding FontChoices}" SelectedItem="{Binding Terminal.FontFamily}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Font size">
+                        <ComboBox ItemsSource="{Binding FontSizes}" DisplayMemberPath="Text" SelectedValuePath="Value"
+                                  SelectedValue="{Binding Terminal.FontSize}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Scrollback" Tag="Output you can scroll back to. More uses more memory.">
+                        <ComboBox ItemsSource="{Binding ScrollbackChoices}" DisplayMemberPath="Text" SelectedValuePath="Value"
+                                  SelectedValue="{Binding Terminal.Scrollback}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Blinking cursor">
+                        <ui:ToggleSwitch IsChecked="{Binding Terminal.CursorBlink}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Right-click to copy or paste"
+                                            Tag="Copies the selection, or pastes when nothing is selected. Ctrl+Shift+C and Ctrl+Shift+V always work.">
+                        <ui:ToggleSwitch IsChecked="{Binding Terminal.RightClickPaste}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Copy as soon as text is selected">
+                        <ui:ToggleSwitch IsChecked="{Binding Terminal.CopyOnSelect}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Ask before pasting line breaks"
+                                            Tag="A shell can run each pasted line right away.">
+                        <ui:ToggleSwitch IsChecked="{Binding Terminal.WarnBeforeMultilinePaste}"/>
+                    </HeaderedContentControl>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Trusted SSH servers" Style="{StaticResource Heading}"/>
+                    <TextBlock Style="{StaticResource Hint}"
+                               Text="RDP Hero blocks a server whose key changed. If you know the reason, such as a reinstall, remove the old key here."/>
+                    <TextBlock Text="{Binding HostKeysNote}" TextWrapping="Wrap" Margin="0,8,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HostKeysNote}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <ItemsControl ItemsSource="{Binding HostKeys}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,7">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Action}" Content="Remove" Margin="18,0,0,0"
+                                            VerticalAlignment="Center"
+                                            Command="{Binding DataContext.RemoveHostKeyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"/>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Server}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Style="{StaticResource Hint}" Text="{Binding Detail}"/>
+                                        <TextBlock Style="{StaticResource Hint}" Text="{Binding Fingerprint}"
+                                                   FontFamily="Cascadia Mono, Consolas" FontSize="11"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="About" Style="{StaticResource Heading}"/>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="RDP Hero" Tag="{Binding VersionText}">
+                        <Button Style="{StaticResource Action}" Content="GitHub" Command="{Binding OpenWebsiteCommand}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Row}" Header="Files"
+                                            Tag="Logs leave out hostnames and usernames. The settings folder contains them, but no passwords.">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource Action}" Content="Settings folder" Command="{Binding OpenConfigFolderCommand}"/>
+                            <Button Style="{StaticResource Action}" Content="Logs" Margin="8,0,0,0" Command="{Binding OpenLogFolderCommand}"/>
+                        </StackPanel>
+                    </HeaderedContentControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

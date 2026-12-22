@@ -22,6 +22,8 @@ public sealed partial class TabItemViewModel : ObservableObject, IDisposable
 
     public ConnectionNode Connection { get; }
 
+    public bool IsConnected => Content is ISessionView { IsConnected: true };
+
     public string Title => Connection.Name;
 
     public FrameworkElement? Content

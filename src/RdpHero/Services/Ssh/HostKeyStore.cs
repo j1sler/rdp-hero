@@ -111,6 +111,39 @@ public sealed class HostKeyStore
         }
     }
 
+    /// <summary>Everything on record now, by "host:port". Throws <see cref="IOException"/> when unreadable.</summary>
+    public IReadOnlyList<KeyValuePair<string, Entry>> List()
+    {
+        lock (_sync)
+        {
+            using var file = LockFile();
+            Reload();
+            return _entries.OrderBy(e => e.Key, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+    }
+
+    /// <summary>
+    /// Forgets the key of <paramref name="server"/> ("host:port") if it still is the one the user saw.
+    /// The next connection asks to trust the server again.
+    /// </summary>
+    public bool Remove(string server, string fingerprint)
+    {
+        lock (_sync)
+        {
+            using var file = LockFile();
+            Reload();
+            if (!_entries.TryGetValue(server, out var saved) || saved.Fingerprint != fingerprint) return false;
+            _entries.Remove(server);
+            try { Save(CancellationToken.None); }
+            catch
+            {
+                _entries[server] = saved;
+                throw;
+            }
+            return true;
+        }
+    }
+
     private static string Key(string host, int port) => $"{host.ToLowerInvariant()}:{port}";
 
     private static bool IsUnreadable(Exception ex) =>

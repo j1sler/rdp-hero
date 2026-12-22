@@ -31,7 +31,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string VaultLabel => _services.Passbolt.IsUnlocked ? "Lock Passbolt"
         : _services.Credentials.IsEmpty ? "Unlock Passbolt" : "Lock";
-    public string IdleLabel => Config.Ui.AutoLockMinutes == 0 ? "Off" : $"{Config.Ui.AutoLockMinutes} min";
 
     [RelayCommand]
     private async Task ToggleVault()
@@ -56,19 +55,32 @@ public sealed partial class MainViewModel : ObservableObject
         SaveConfig();
     }
 
-    public void ChangeTimeout()
+    [RelayCommand]
+    private void OpenSettings()
     {
-        var input = _services.Dialogs.Input("Passbolt auto-lock", "Idle minutes (1-1440, or 0 to disable)",
-            Config.Ui.AutoLockMinutes.ToString());
-        if (input == null) return;
-        if (!int.TryParse(input, out int minutes) || minutes is < 0 or > 1440)
+        var tab = Tabs.FirstOrDefault(item => item.Content is SettingsView);
+        if (tab == null)
         {
-            _services.Dialogs.Notice("Auto-lock", "Enter a whole number between 0 and 1440.");
-            return;
+            tab = new TabItemViewModel(new FolderNode("Settings")) { Content = new SettingsView(_services) };
+            Tabs.Add(tab);
         }
-        Config.Ui.AutoLockMinutes = minutes;
-        OnPropertyChanged(nameof(IdleLabel));
-        SaveConfig();
+        SelectedTab = tab;
+    }
+
+    /// <summary>Called when the window is minimized.</summary>
+    public void OnMinimized()
+    {
+        if (Config.Ui.LockOnMinimize) _services.LockAll();
+    }
+
+    /// <summary>False when the user wants to keep the live sessions among <paramref name="tabs"/>.</summary>
+    public bool MayClose(IEnumerable<TabItemViewModel> tabs)
+    {
+        if (!Config.Ui.ConfirmClose) return true;
+        var live = tabs.Where(tab => tab.IsConnected).ToList();
+        return live.Count == 0 || _services.Dialogs.Confirm("Close connected sessions?", live.Count == 1
+            ? $"{live[0].Title} is still connected. Close it?"
+            : $"{live.Count} sessions are still connected. Close them all?");
     }
 
     [RelayCommand]
@@ -183,7 +195,9 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        if (!MayClose([tab])) return;
         int index = Tabs.IndexOf(tab);
+        if (index < 0) return; // closed while the question was open
         Tabs.Remove(tab);
         tab.Dispose();
         if (Tabs.Count > 0)
@@ -290,7 +304,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void NewRdpConnection()
     {
-        CreateViaDialog(new RdpConnection { Name = "New RDP connection" });
+        CreateViaDialog(Config.RdpDefaults.ApplyTo(new RdpConnection { Name = "New RDP connection" }));
     }
 
     [RelayCommand]

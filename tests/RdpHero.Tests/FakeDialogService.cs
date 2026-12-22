@@ -30,7 +30,14 @@ internal sealed class FakeDialogService : IDialogService
 
     public List<string> InputPrompts { get; } = new();
 
-    public ConnectionNode? EditConnection(ConnectionNode node) => EditConnectionResponse;
+    /// <summary>The node last passed to <see cref="EditConnection"/>.</summary>
+    public ConnectionNode? LastEditedNode { get; private set; }
+
+    public ConnectionNode? EditConnection(ConnectionNode node)
+    {
+        LastEditedNode = node;
+        return EditConnectionResponse;
+    }
 
     public string? Input(string title, string prompt, string initialValue)
     {

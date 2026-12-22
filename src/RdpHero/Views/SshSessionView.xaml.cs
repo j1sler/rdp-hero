@@ -31,12 +31,15 @@ public partial class SshSessionView : UserControl, ISessionView
         Loaded += OnLoaded;
     }
 
+    public bool IsConnected => _session?.IsConnected == true;
+
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= OnLoaded;
 
         StatusText.Text = "Starting terminal...";
         Terminal.Logger = _services.Log;
+        Terminal.Settings = _services.Config.Terminal;
         Terminal.Failed += () =>
         {
             _terminalGone = true;

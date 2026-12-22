@@ -34,6 +34,9 @@ public sealed class ConfigService
     public static string AppDataDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RdpHero");
 
+    /// <summary>Folder that holds config.json, known_hosts.json and the protected Passbolt key.</summary>
+    public string ConfigDirectory => _configDir;
+
     internal string BrowserDirectory => Path.Combine(_configDir, "webview2");
 
     public string ConfigPath => Path.Combine(_configDir, "config.json");

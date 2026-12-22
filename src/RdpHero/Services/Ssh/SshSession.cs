@@ -23,6 +23,7 @@ public sealed class SshSession : IDisposable
     private SecretValue? _password;
     private CancellationToken _signIn;
     private volatile bool _disposed;
+    private volatile bool _ended;
 
     public SshSession(
         SshConnection connection,
@@ -35,6 +36,9 @@ public sealed class SshSession : IDisposable
         _hostKeys = hostKeys;
         _promptHostKey = promptHostKey;
     }
+
+    /// <summary>True while the shell is open.</summary>
+    public bool IsConnected => _shell != null && !_ended && !_disposed;
 
     /// <summary>Raw shell output.</summary>
     public event Action<byte[]>? OutputReceived;
@@ -163,7 +167,8 @@ public sealed class SshSession : IDisposable
             _services.Log.Warn($"{LogService.Tag(_connection)}: host key verification failed");
             // Throwing aborts the key exchange and therefore Connect().
             throw new SshConnectionException(
-                $"Host key for {_connection.Host}:{_connection.Port} could not be verified (unknown key rejected or key changed).");
+                $"Host key for {_connection.Host}:{_connection.Port} could not be verified (unknown key rejected or key changed). " +
+                "If the server was reinstalled, confirm its new key with the administrator and remove the old one under Settings.");
         }
 
         e.CanTrust = true;
@@ -185,6 +190,7 @@ public sealed class SshSession : IDisposable
 
     private void OnShellClosed()
     {
+        _ended = true;
         _services.Log.Info($"{LogService.Tag(_connection)}: shell closed");
         StatusChanged?.Invoke("Connection closed");
         Disconnected?.Invoke();

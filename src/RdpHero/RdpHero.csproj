@@ -3,7 +3,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <ApplicationIcon>Assets/RdpHero.ico</ApplicationIcon>
-    <Version>0.1.0</Version>
+    <Version>0.1.5</Version>
     <Product>RDP Hero</Product>
     <Company>RDP Hero contributors</Company>
     <Authors>RDP Hero contributors</Authors>

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.5 (prototype) - 2026-12-22
+
+- Settings tab (gear button or Ctrl+,). It replaces the idle-minutes button in the sidebar.
+- Security: idle lock, lock when minimized, question before closing connected sessions (on by default), forget the
+  servers allowed to use the default account.
+- Passbolt can be removed from this PC, for example to switch to another server or account.
+- Trusted SSH servers are listed and can be removed after a reinstall.
+- Defaults for new RDP connections: clipboard, printers, drives and all monitors.
+- Terminal: font, size, scrollback and cursor; copy and paste with right-click or Ctrl+Shift+C / Ctrl+Shift+V; question
+  before pasting line breaks.
+- The terminal scrollbar matches the dark theme.
+
 ## 0.1.0 (prototype) - 2026-12-21
 
 First public prototype.

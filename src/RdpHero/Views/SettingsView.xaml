@@ -99,6 +99,11 @@
                         <Button Style="{StaticResource Action}" Content="{Binding PassboltAction}" Command="{Binding TogglePassboltCommand}"/>
                     </HeaderedContentControl>
                     <StackPanel Visibility="{Binding HasPassboltSetup, Converter={StaticResource Visible}}">
+                        <HeaderedContentControl Style="{StaticResource Row}" Header="Lock Passbolt"
+                                                Tag="Sooner means its keys are in memory for less time, and you enter the passphrase more often. Minutes count from the last use. Typed passwords and connected sessions stay. While Passbolt is locked, sessions that need it do not reconnect by themselves.">
+                            <ComboBox ItemsSource="{Binding PassboltLockChoices}" DisplayMemberPath="Text" SelectedValuePath="Value"
+                                      SelectedValue="{Binding PassboltLock}"/>
+                        </HeaderedContentControl>
                         <HeaderedContentControl Style="{StaticResource Row}" Header="Trusted server key" Tag="{Binding PassboltFingerprint}"/>
                         <HeaderedContentControl Style="{StaticResource Row}" Header="Remove from this PC"
                                                 Tag="Deletes the protected private key and forgets the server. Use this to switch to another server or account.">

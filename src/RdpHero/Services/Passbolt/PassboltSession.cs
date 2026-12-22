@@ -53,6 +53,18 @@ public sealed class PassboltSession : IDisposable
 
     internal bool HasActiveSession => IsUnlocked || _gate.CurrentCount == 0;
 
+    private int _operations;
+    private long _lastUsed;
+
+    /// <summary>True while a request or an unlock runs or waits for its turn, an open passphrase prompt included.</summary>
+    internal bool IsBusy => Volatile.Read(ref _operations) > 0;
+
+    /// <summary>Time since the last request or unlock ended. Goes on while the PC sleeps.</summary>
+    internal TimeSpan Unused => TimeSpan.FromMilliseconds(Clock() - Volatile.Read(ref _lastUsed));
+
+    /// <summary>Milliseconds, replaceable for tests.</summary>
+    internal Func<long> Clock { get; set; } = () => Environment.TickCount64;
+
     /// <summary>
     /// Runs the full unlock flow: validate configuration, load the DPAPI key
     /// file, prompt for the passphrase, verify/pin the server key fingerprint,
@@ -68,10 +80,31 @@ public sealed class PassboltSession : IDisposable
         finally { _gate.Release(); }
     }
 
-    private CancellationTokenSource BeginOperation(CancellationToken ct)
+    private Operation BeginOperation(CancellationToken ct)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
+        return new Operation(this, CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token));
+    }
+
+    private sealed class Operation : IDisposable
+    {
+        private readonly PassboltSession _session;
+        private readonly CancellationTokenSource _cancel;
+
+        public Operation(PassboltSession session, CancellationTokenSource cancel)
+        {
+            (_session, _cancel) = (session, cancel);
+            Interlocked.Increment(ref session._operations);
+        }
+
+        public CancellationToken Token => _cancel.Token;
+
+        public void Dispose()
+        {
+            _cancel.Dispose();
+            Volatile.Write(ref _session._lastUsed, _session.Clock());
+            Interlocked.Decrement(ref _session._operations);
+        }
     }
 
     private async Task UnlockCoreAsync(CancellationToken ct)

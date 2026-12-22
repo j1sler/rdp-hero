@@ -20,4 +20,4 @@ jobs:
         run: dotnet build RdpHero.slnx -c Release
       # The WPF, WebView2 and Remote Desktop control tests need an interactive desktop session, which hosted runners do not have.
       - name: Test
-        run: dotnet test RdpHero.slnx -c Release --no-build --filter "FullyQualifiedName!~WindowsPrototypeTests&FullyQualifiedName!~RdpEnforcementTests"
+        run: dotnet test RdpHero.slnx -c Release --no-build --filter "FullyQualifiedName!~WindowsPrototypeTests&FullyQualifiedName!~RdpEnforcementTests&FullyQualifiedName!~TheTerminalWorksInAProtectedProcess"

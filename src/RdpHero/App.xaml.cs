@@ -14,10 +14,15 @@ public partial class App : Application
     private readonly DispatcherTimer _idleTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private LogService _log = null!;
 
+    /// <summary>Exists while RDP Hero runs. AppMutex in installer/RdpHero.iss has the same name.</summary>
+    internal const string RunningName = "RdpHero.Running";
+    private Mutex? _running;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
+        _running = new Mutex(false, RunningName);
         ApplyAccent();
         _log = new LogService();
         DispatcherUnhandledException += OnDispatcherUnhandledException;
@@ -42,6 +47,7 @@ public partial class App : Application
         window.Show();
 
         _log.Info("RDP Hero started");
+        if (ProcessProtection.Incomplete) _log.Warn("The protection against other programs of this user is not complete.");
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -51,6 +57,7 @@ public partial class App : Application
         _services?.Credentials.Clear();
         _services?.Passbolt.Dispose();
         _log?.Info("RDP Hero exiting");
+        _running?.Dispose();
         base.OnExit(e);
     }
 
@@ -71,6 +78,7 @@ public partial class App : Application
     private void CheckIdle(object? sender, EventArgs e)
     {
         var services = _services!;
+        services.LockPassboltIfDue();
         int minutes = services.Config.Ui.AutoLockMinutes;
         if (minutes == 0 || !(services.HoldsSecrets || SecretPromptOpen)) return;
         var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };

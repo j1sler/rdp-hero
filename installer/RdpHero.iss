@@ -37,6 +37,9 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
+; Windows cannot close RDP Hero for a setup without administrator rights: since 0.3.2 it refuses access to its process.
+; Setup and uninstall therefore ask to close it first. The program holds this mutex while it runs (App.RunningName).
+AppMutex=RdpHero.Running
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

@@ -103,6 +103,9 @@ dotnet test RdpHero.slnx -c Release
 The tests open windows for a few seconds, so run them while you are signed in to a desktop. Tests that need a lab are skipped.
 You don't need a lab; [lab/README.md](lab/README.md) describes how to build one if you want to.
 
+RDP Hero starts itself a second time and closes itself to debuggers and tools like `dotnet-dump`. Start it from the debugger (F5) to
+debug it: then it does neither.
+
 [docs/PROGRESS.md](docs/PROGRESS.md) explains how the code is organised, why things are the way they are, and which traps we
 already fell into.
 

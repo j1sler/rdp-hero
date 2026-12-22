@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.2 (prototype) - unreleased
+
+### Security
+
+- Other programs that run under your account without administrator rights can no longer read RDP Hero's memory, and .NET's
+  diagnostics channel is closed. That stops simple password stealers, not every kind of malware:
+  [SECURITY.md](SECURITY.md#malware-under-your-own-account) says what remains.
+- New setting **Lock Passbolt**: with everything else as before, after 1 or 5 minutes without use, or after each connection. Typed
+  passwords and connected sessions stay. While Passbolt is locked, sessions that need it say that the server is back and wait for you.
+
+### Changed
+
+- RDP Hero starts itself a second time when it opens, so its process id changes once.
+- Setup and uninstall ask you to close RDP Hero first. They can no longer close it for you.
+
+### Documentation
+
+- What RDP Hero can and cannot do against malware, installing for all users, and
+  [a separate Passbolt account](docs/passbolt-account.md) for RDP Hero.
+
 ## 0.3.1 (prototype) - 2026-12-22
 
 - Dialogs and detached sessions have a dark title bar that matches the rest of RDP Hero. On Windows 10 it is Windows' own dark one.

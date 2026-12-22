@@ -320,6 +320,26 @@ public sealed class EverydayUiTests
     });
 
     [Fact]
+    public Task TheSettingsPageOffersAnEarlierPassboltLock() => WindowsDesktop.OnControlThread(() =>
+    {
+        using var vault = new TestVault();
+        var view = new SettingsView(vault.Services, null!, null!, () => { });
+        var window = Offscreen(new Window { Content = view, Width = 800, Height = 1000, Background = Brushes.Black, Foreground = Brushes.White });
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            var box = Find<ComboBox>(view).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == "Lock Passbolt");
+            Assert.True(box.IsVisible);
+            Assert.Equal(PassboltLock.WithEverything, box.SelectedValue);
+            box.SelectedValue = PassboltLock.AfterEachConnection;
+            Assert.Equal(PassboltLock.AfterEachConnection, vault.Services.Config.Ui.PassboltLock);
+            Render(view, "settings-passbolt");
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public Task FullScreenKeepsTheProductionFrame() => WindowsDesktop.OnControlThread(() =>
     {
         var owner = Offscreen(new Window { Content = new Grid(), Width = 300, Height = 200 });

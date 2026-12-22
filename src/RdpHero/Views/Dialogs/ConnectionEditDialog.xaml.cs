@@ -97,7 +97,8 @@ public partial class ConnectionEditDialog : Window
         SuggestUnlockButton.IsEnabled = false;
         try
         {
-            if (!await _services!.Bootstrap.EnsureReadyAsync()) return;
+            using var hold = _services!.HoldPassbolt();
+            if (!await _services.Bootstrap.EnsureReadyAsync()) return;
             SuggestUnlockButton.Visibility = Visibility.Collapsed;
             await LoadSuggestionsAsync();
         }
@@ -355,9 +356,13 @@ public partial class ConnectionEditDialog : Window
         RdpFindButton.IsEnabled = false;
         try
         {
-            if (!await _services.Bootstrap.EnsureReadyAsync()) return;
             int.TryParse(RdpPortBox.Text.Trim(), out int port);
-            var search = await _services.Passbolt.SearchAsync(host, NameBox.Text.Trim(), "rdp", port > 0 ? port : 3389);
+            Services.Passbolt.PassboltSearchResult search;
+            using (_services.HoldPassbolt())
+            {
+                if (!await _services.Bootstrap.EnsureReadyAsync()) return;
+                search = await _services.Passbolt.SearchAsync(host, NameBox.Text.Trim(), "rdp", port > 0 ? port : 3389);
+            }
             string? note = search.UnreadableCount > 0
                 ? $"{search.UnreadableCount} entries could not be decrypted."
                 : null;

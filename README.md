@@ -8,7 +8,7 @@ from your [Passbolt](https://www.passbolt.com/), and never writes it to disk. Fr
 **[Download the latest version](https://github.com/j1sler/rdp-hero/releases)** · [Quick start](#quick-start) ·
 [Help out](#help-out) · [Security](SECURITY.md)
 
-> **Early prototype (0.3.1): please use test systems and test accounts only.** Read the [disclaimer](#disclaimer) and the
+> **Early prototype (0.3.2): please use test systems and test accounts only.** Read the [disclaimer](#disclaimer) and the
 > [known limits](SECURITY.md#known-limits-of-the-prototype) first.
 
 ![Demo: a session on a production server, importing a list from mRemoteNG, signing in, an SSH tab, coming back after a network drop, and locking](docs/images/demo.gif)
@@ -52,7 +52,9 @@ from your [Passbolt](https://www.passbolt.com/), and never writes it to disk. Fr
   and matched to hosts automatically. Saved accounts store a username, domain, label and
   optional Passbolt id, never a password.
 - **Auto-lock**: idle timeout, Windows lock and exit lock the vault and clear RDP Hero's own secret buffers
-  (see [SECURITY.md](SECURITY.md) for the limits).
+  (see [SECURITY.md](SECURITY.md) for the limits). Passbolt can lock sooner: after 1 or 5 minutes, or after each connection.
+- **Closed to other programs**: programs without administrator rights cannot read RDP Hero's memory. That stops simple password
+  stealers, [not every kind of malware](SECURITY.md#malware-under-your-own-account).
 - **Import and export**: brings over connections from mRemoteNG, Remote Desktop Connection Manager, MobaXterm, PuTTY and
   `.rdp` files, and exports your list as a backup or for another PC. Passwords are never included.
 - **RDP clipboard sharing is off by default**; turn it on per connection.
@@ -64,7 +66,8 @@ from your [Passbolt](https://www.passbolt.com/), and never writes it to disk. Fr
 - Windows 10 1809 or newer (x64); developed on Windows 11.
 - [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) for SSH and
   Serial terminals (already installed on current Windows 11). RDP works without it.
-- Optional: a Passbolt server (v4 or v5) for stored credentials.
+- Optional: a Passbolt server (v4 or v5) for stored credentials. Best with
+  [an account of its own](docs/passbolt-account.md) that only sees your server entries.
 
 ## Install
 
@@ -72,6 +75,13 @@ Download from the [Releases](https://github.com/j1sler/rdp-hero/releases) page:
 
 - `RdpHero-Setup-<version>.exe`: installer. Installs per user by default, no admin rights needed.
 - `RdpHero-Portable-<version>.zip`: extract anywhere and run `RdpHero.exe`.
+
+**For yourself or for all users?** Setup asks. The normal choice, just for you, installs to `%LOCALAPPDATA%\Programs\RDP Hero`, and the
+portable zip runs from wherever you put it. Any program that runs as you can change files there, so malware could replace
+RDP Hero. **For all users** needs an administrator and installs to `C:\Program Files\RDP Hero`, where changing the files needs
+administrator rights again. Keep that folder; another one may not be protected. It does not help if you work as an administrator all the time.
+
+Close RDP Hero before you update it; setup reminds you.
 
 Both are self-contained, so no .NET runtime is needed. The builds are **not code-signed yet**, so Windows
 SmartScreen may warn you the first time. Settings live in `%APPDATA%\RdpHero` and stay there if you uninstall.

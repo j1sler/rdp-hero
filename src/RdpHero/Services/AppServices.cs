@@ -81,7 +81,9 @@ public sealed record ManualCredential(string Username, SecretValue Password) : I
 /// </summary>
 public sealed class AppServices
 {
-    public AppServices(AppConfig config, ConfigService configService, LogService log, IDialogService dialogs)
+    /// <param name="passboltClient">For tests; the caller disposes it.</param>
+    public AppServices(AppConfig config, ConfigService configService, LogService log, IDialogService dialogs,
+        PassboltClient? passboltClient = null)
     {
         Config = config;
         ConfigService = configService;
@@ -90,7 +92,7 @@ public sealed class AppServices
 
         HostKeys = new Ssh.HostKeyStore(Path.Combine(configService.ConfigDirectory, "known_hosts.json"));
         KeyStore = new DpapiKeyStore(Path.Combine(configService.ConfigDirectory, "passbolt"));
-        Passbolt = new PassboltSession(config, log, KeyStore, dialogs);
+        Passbolt = new PassboltSession(config, log, KeyStore, dialogs, passboltClient);
         Bootstrap = new PassboltBootstrap(config, Passbolt, log, dialogs, SaveConfig, KeyStore);
         Login = new LoginService(config, Passbolt, Bootstrap, dialogs, Credentials, SaveConfig);
         RdpTrust = new RdpTrustService(config, dialogs, SaveConfig);
@@ -159,18 +161,80 @@ public sealed class AppServices
     /// Registers a sign-in that has not finished, so that a lock (idle included) stops it.
     /// UI thread only. Dispose the result once the session is signed in or has failed.
     /// </summary>
-    public IDisposable BeginSignIn(Action stop)
+    /// <param name="waiting">
+    /// Only waits for a server, up to an hour. That does not keep Passbolt from locking early; a sign-in does.
+    /// </param>
+    public IDisposable BeginSignIn(Action stop, bool waiting = false)
     {
-        var pending = new PendingSignIn(this, stop);
+        var pending = new PendingSignIn(this, stop, waiting);
         _signIns.Add(pending);
         return pending;
     }
 
-    private sealed class PendingSignIn(AppServices owner, Action stop) : IDisposable
+    private sealed class PendingSignIn(AppServices owner, Action stop, bool waiting) : IDisposable
     {
+        public bool Waiting => waiting;
+
         public void Stop() => stop();
 
-        public void Dispose() => owner._signIns.Remove(this);
+        public void Dispose()
+        {
+            if (!owner._signIns.Remove(this) || waiting) return;
+            // Not while it is locked: an unlock by hand that is just under way would be undone at once.
+            if (owner.Passbolt.IsUnlocked) owner._connectionEnded = true;
+            owner.LockPassboltIfDue();
+        }
+    }
+
+    private bool _connectionEnded; // since Passbolt was unlocked
+    private int _passboltHolds;
+
+    /// <summary>
+    /// Keeps Passbolt from locking early between an unlock and the request it was for. Sign-ins do that by themselves.
+    /// A lock of everything still goes through. UI thread only.
+    /// </summary>
+    public IDisposable HoldPassbolt()
+    {
+        _passboltHolds++;
+        return new PassboltHold(this);
+    }
+
+    private sealed class PassboltHold(AppServices owner) : IDisposable
+    {
+        private bool _released;
+
+        public void Dispose()
+        {
+            if (_released) return;
+            _released = true;
+            owner._passboltHolds--;
+            owner.LockPassboltIfDue();
+        }
+    }
+
+    /// <summary>
+    /// Locks Passbolt alone when the user wants that sooner than the rest and nothing is using it. Typed passwords, sign-ins
+    /// and open sessions stay. Called every few seconds and when a sign-in ends. UI thread only.
+    /// </summary>
+    public void LockPassboltIfDue()
+    {
+        if (!Passbolt.IsUnlocked)
+        {
+            _connectionEnded = false;
+            return;
+        }
+        if (Passbolt.IsBusy || _passboltHolds > 0 || _signIns.Any(signIn => !signIn.Waiting)) return;
+        bool due = Config.Ui.PassboltLock switch
+        {
+            PassboltLock.AfterOneMinute => Passbolt.Unused >= TimeSpan.FromMinutes(1),
+            PassboltLock.AfterFiveMinutes => Passbolt.Unused >= TimeSpan.FromMinutes(5),
+            // The minute is for an unlock that no connection follows.
+            PassboltLock.AfterEachConnection => _connectionEnded || Passbolt.Unused >= TimeSpan.FromMinutes(1),
+            _ => false,
+        };
+        if (!due) return;
+        _connectionEnded = false;
+        Passbolt.Lock();
     }
 
     /// <summary>Locks Passbolt, wipes typed passwords and stops unfinished sign-ins. Open sessions stay connected.</summary>

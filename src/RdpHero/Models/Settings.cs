@@ -3,6 +3,16 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace RdpHero.Models;
 
+/// <summary>When Passbolt locks by itself, apart from typed passwords and open sessions.</summary>
+public enum PassboltLock
+{
+    /// <summary>Only when everything locks: idle, Windows lock, minimizing if chosen, the Lock button.</summary>
+    WithEverything,
+    AfterOneMinute,
+    AfterFiveMinutes,
+    AfterEachConnection,
+}
+
 /// <summary>Redirection and display choices a new RDP connection starts with. Existing ones keep theirs.</summary>
 public sealed class RdpDefaults
 {

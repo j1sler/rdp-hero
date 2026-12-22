@@ -56,6 +56,40 @@ You should get a first reply within 14 days. This is a free, volunteer project, 
 
 See [docs/PROGRESS.md](docs/PROGRESS.md#hard-security-rules-non-negotiable) for the full list and the known limits.
 
+## Malware under your own account
+
+Windows lets programs of the same user do a lot to each other. While Passbolt is unlocked, RDP Hero's memory holds your
+Passbolt private key, your organisation's metadata keys and the access token. Since 0.3.2:
+
+**What RDP Hero does**
+
+- It refuses other programs that run as you, without administrator rights, access to its memory: no reading, writing, new
+  threads, copied handles or changed permissions. The program starts itself a second time, and Windows creates that
+  second process with these limits in place.
+- .NET's diagnostics channel, through which any program of yours could ask for a memory dump, is closed.
+- **Settings > Lock Passbolt** removes the Passbolt keys sooner than the rest: after 1 or 5 minutes without use, or after each
+  connection. By default they stay until everything locks.
+
+This stops simple password stealers that read the memory of running programs. If a step fails, RDP Hero still starts and writes a
+warning to its log.
+
+**What it cannot stop**
+
+- Programs with administrator rights. They can read everything.
+- Keyloggers, screen recorders and fake password prompts.
+- A changed or replaced `RdpHero.exe`. The normal installation and the portable zip are in folders your account can write to.
+  [Installing for all users](README.md#install) makes that harder.
+- Code that Windows itself loads into programs, for example through window hooks, as some keyboard and accessibility tools do, or
+  a program that starts RDP Hero under its own control.
+- Reading the terminal: SSH and serial output is shown by WebView2, whose processes are not covered. Your Passbolt keys are not
+  in them.
+- Reading files. Programs of yours can decrypt the stored Passbolt key file as far as Windows protects it. The passphrase of
+  the key is then the last protection, so choose a good one.
+
+**If a private key was stolen**, it stays usable until the account no longer accepts it. Locking or a new passphrase does not
+change that. Have the Passbolt user removed or replaced, and change the passwords it could see.
+[A separate Passbolt account](docs/passbolt-account.md) that only sees your server entries keeps that damage small.
+
 ## Known limits of the prototype
 
 - Live use against real Passbolt and serial hardware has had little testing; RDP was tested against Windows Server 2025. Remote Credential Guard and
@@ -77,7 +111,8 @@ See [docs/PROGRESS.md](docs/PROGRESS.md#hard-security-rules-non-negotiable) for 
 - In production RDP sessions, text you paste through the shared clipboard goes straight to the server. The question about line
   breaks exists for terminals only. Clipboard sharing is off unless you turn it on.
 - Managed strings, third-party libraries and native controls can keep copies of secrets in memory longer
-  than RDP Hero's own buffers. Crash-dump exclusion has not been verified.
+  than RDP Hero's own buffers. Crash dumps that Windows itself writes have not been
+  checked.
 - `config.json` and exported connection lists contain hostnames, usernames and Passbolt ids in plain text (never
   passwords). Redact them before sharing.
 - Release builds are not code-signed yet.

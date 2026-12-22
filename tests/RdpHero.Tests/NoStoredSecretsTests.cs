@@ -51,7 +51,7 @@ public sealed class NoStoredSecretsTests : IDisposable
             "SerialConnection: BaudRate DataBits Handshake Id IsFavorite KindLabel Name Parity PortName StopBits",
             "SshConnection: AskForCredentials Host Id InheritPort InheritSignIn IsFavorite KeyFile KeyPassphraseResourceId KindLabel Name PassboltResourceId Port Username",
             "TerminalSettings: CopyOnSelect CursorBlink FontFamily FontSize RightClickPaste Scrollback WarnBeforeMultilinePaste",
-            "UiSettings: AutoLockMinutes AutoReconnect ConfirmClose LeftPanelWidth LockOnMinimize RecentConnections ShowRecent Theme WindowHeight WindowWidth",
+            "UiSettings: AutoLockMinutes AutoReconnect ConfirmClose LeftPanelWidth LockOnMinimize PassboltLock RecentConnections ShowRecent Theme WindowHeight WindowWidth",
         ];
         var found = new SortedDictionary<string, string>(StringComparer.Ordinal);
         void Visit(Type type)

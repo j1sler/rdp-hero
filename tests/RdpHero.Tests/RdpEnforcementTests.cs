@@ -183,6 +183,75 @@ public sealed class RdpEnforcementTests
         }
     }
 
+    private sealed class UnverifiedServer : RdpServerCheck
+    {
+        public override Task<RdpServerIdentity> ProbeAsync(string host, int port, CancellationToken ct) =>
+            Task.FromResult(new RdpServerIdentity("ABCD", host, DateTime.MaxValue, "Self-signed.", true));
+    }
+
+    /// <summary>The whole tab with "Lock Passbolt: after each connection": open during the questions, locked after the attempt.</summary>
+    [Fact]
+    public async Task PassboltStaysOpenForTheSignInAndLocksWhenItEnds()
+    {
+        var closed = new TcpListener(IPAddress.Loopback, 0);
+        closed.Start();
+        int port = ((IPEndPoint)closed.LocalEndpoint).Port;
+        closed.Stop();
+        using var vault = new TestVault();
+        await WindowsDesktop.OnControlThread(() =>
+        {
+            var services = vault.Services;
+            services.Config.Ui.PassboltLock = PassboltLock.AfterEachConnection;
+            services.RdpTrust.Check = new UnverifiedServer();
+            var connection = new RdpConnection { Name = "srv01", Host = "127.0.0.1", Port = port };
+            var open = new List<bool>();
+            void Late()
+            {
+                vault.Now += TimeSpan.FromMinutes(30);
+                services.LockPassboltIfDue();
+                open.Add(services.Passbolt.IsUnlocked);
+            }
+            vault.Dialogs.OnConfirm = Late; // the certificate question
+            vault.Dialogs.OnPick = Late; // the entry picker
+            vault.Dialogs.PickIndex = 0;
+            vault.Resources = [new { id = TestVault.Entry, name = "127.0.0.1", username = "alice", uri = "" }];
+            var frame = new DispatcherFrame();
+            var view = new RdpHero.Views.RdpSessionView(connection, services);
+            var window = new Window { Content = view, ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
+            var poll = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+            var limit = DateTime.UtcNow.AddSeconds(30);
+            poll.Tick += (_, _) => frame.Continue = !view.StatusText.Text.StartsWith("Could not sign in", StringComparison.Ordinal) && DateTime.UtcNow < limit;
+            try
+            {
+                Unlock();
+                window.Show();
+                poll.Start();
+                Dispatcher.PushFrame(frame);
+                Assert.StartsWith("Could not sign in", view.StatusText.Text);
+                Assert.Equal([true, true], open);
+                Assert.Equal((1, 1), (vault.Server.SecretCount, vault.Dialogs.PassphrasePromptCount));
+                Assert.False(services.Passbolt.IsUnlocked);
+            }
+            finally
+            {
+                poll.Stop();
+                view.Cleanup();
+                window.Close();
+            }
+
+            void Unlock()
+            {
+                vault.Dialogs.OnConfirm = null; // the server key question comes first here
+                var unlocking = new DispatcherFrame();
+                var task = services.Passbolt.UnlockAsync();
+                _ = task.ContinueWith(_ => unlocking.Continue = false, TaskScheduler.Default);
+                Dispatcher.PushFrame(unlocking);
+                task.GetAwaiter().GetResult();
+                vault.Dialogs.OnConfirm = Late;
+            }
+        });
+    }
+
     private delegate bool WindowCallback(IntPtr window, IntPtr parameter);
 
     [DllImport("user32.dll")]

@@ -1,0 +1,219 @@
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using System.Windows;
+using RdpHero.Controls;
+using RdpHero.Services;
+
+namespace RdpHero.Tests;
+
+/// <summary>
+/// The test program doubles as the program under attack: it starts like RDP Hero does, without its window or settings.
+/// Usage: RdpHero.Tests.exe protected|open|terminal|sessions report-file [anything]
+/// </summary>
+internal static class ProtectionTarget
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        if (args.Length < 2) return 1;
+        void Report(string line) => File.AppendAllText(args[1], line + "\n");
+
+        Report($"start {Environment.ProcessId}");
+        if (args[0] != "open" && ProcessProtection.HandOver()) return 0;
+        string variable = Environment.GetEnvironmentVariable(ProcessProtection.DiagnosticsVariable) ?? "none";
+        Report($"ready {Environment.ProcessId} incomplete={ProcessProtection.Incomplete} variable={variable} args={string.Join('|', args.Skip(2))}");
+        if (args[0] == "terminal") Report("terminal " + Terminal(args[1] + ".webview2"));
+        if (args[0] == "sessions") Report("sessions " + Sessions(args[1] + ".config"));
+        Thread.Sleep(TimeSpan.FromMinutes(1)); // the test ends it before that
+        return 0;
+    }
+
+    private static string Sessions(string dir)
+    {
+        var result = new TaskCompletionSource<string>();
+        WindowsDesktop.OnControlThread(async () =>
+        {
+            try
+            {
+                await ProtectedSessions.RunAsync(Directory.CreateDirectory(dir).FullName);
+                result.SetResult("ok");
+            }
+            catch (Exception ex) { result.SetResult(ex.GetType().Name + " " + ex.Message.ReplaceLineEndings(" ")); }
+        });
+        return result.Task.Wait(TimeSpan.FromMinutes(5)) ? result.Task.Result : "timeout";
+    }
+
+    /// <summary>WebView2 starts processes of its own that work together with this one.</summary>
+    private static string Terminal(string profile)
+    {
+        var result = new TaskCompletionSource<string>();
+        WindowsDesktop.OnControlThread(async () =>
+        {
+            try
+            {
+                var terminal = new TerminalControl();
+                var window = new Window
+                {
+                    Content = terminal, Width = 900, Height = 600, ShowInTaskbar = false, ShowActivated = false,
+                    Left = -30000, Top = -30000, WindowStartupLocation = WindowStartupLocation.Manual,
+                };
+                window.Show();
+                await terminal.InitializeAsync(profile);
+                terminal.Write("hello from a protected process");
+                while (!terminal.IsDrained) await Task.Delay(20);
+                string line = await terminal.Web.ExecuteScriptAsync("term.buffer.active.getLine(0).translateToString(true)");
+                terminal.Close();
+                window.Close();
+                result.SetResult(line);
+            }
+            catch (Exception ex) { result.SetResult(ex.GetType().Name + " " + ex.Message); }
+        });
+        return result.Task.Wait(TimeSpan.FromSeconds(30)) ? result.Task.Result : "timeout";
+    }
+}
+
+[Collection(WindowsDesktop.Name)] // one after another: some open windows
+public sealed class ProcessProtectionTests : IDisposable
+{
+    private const uint Terminate = 0x1, CreateThread = 0x2, VmOperation = 0x8, VmRead = 0x10, VmWrite = 0x20, DuplicateHandle = 0x40,
+        QueryInformation = 0x400, SuspendResume = 0x800, QueryLimited = 0x1000, ReadControl = 0x20000, WriteDac = 0x40000, WriteOwner = 0x80000,
+        Synchronize = 0x100000;
+
+    private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("rdphero-protect-");
+    private readonly List<int> _started = [];
+
+    private string ReportFile => Path.Combine(_dir.FullName, "report.txt");
+
+    [NotElevatedFact]
+    public void OtherProgramsOfTheUserAreRefused()
+    {
+        int pid = Start("protected", "two words", "a\"quote", "");
+
+        foreach (uint right in new[] { VmRead, VmWrite, VmOperation, CreateThread, DuplicateHandle, QueryInformation, SuspendResume, ReadControl, WriteDac, WriteOwner })
+            Assert.True(TryOpen(pid, right) == 5, $"right 0x{right:X} was not refused"); // ERROR_ACCESS_DENIED
+        foreach (uint right in new[] { QueryLimited, Synchronize, Terminate }) Assert.Equal(0, TryOpen(pid, right));
+    }
+
+    [Fact]
+    public void ItHandsOverOnceAndClosesTheDiagnosticsPipe()
+    {
+        int pid = Start("protected", "two words", "a\"quote", "");
+
+        string[] lines = File.ReadAllLines(ReportFile);
+        Assert.Equal(2, lines.Count(l => l.StartsWith("start "))); // the first process and its one copy
+        Assert.Equal($"ready {pid} incomplete=False variable=none args=two words|a\"quote|", lines[^1]);
+        Assert.False(HasDiagnosticsPipe(pid));
+    }
+
+    /// <summary>Without the protection both ways in are open, so the tests above would notice if it did nothing.</summary>
+    [Fact]
+    public void WithoutItBothWaysInAreOpen()
+    {
+        int pid = Start("open");
+        Assert.Equal(0, TryOpen(pid, VmRead | DuplicateHandle | WriteDac));
+        Assert.True(HasDiagnosticsPipe(pid));
+    }
+
+    /// <summary>Setup cannot see the protected process by itself.</summary>
+    [Fact]
+    public void SetupLooksForTheNameTheProgramHolds()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder.FullName, "RdpHero.slnx"))) folder = folder.Parent!;
+        Assert.Contains("AppMutex=" + App.RunningName, File.ReadAllLines(Path.Combine(folder.FullName, "installer", "RdpHero.iss")));
+    }
+
+    [Fact]
+    public void TheTerminalWorksInAProtectedProcess()
+    {
+        Start("terminal");
+        Assert.Equal("terminal \"hello from a protected process\"", WaitFor("terminal "));
+    }
+
+    /// <summary>Also needs RDPHERO_LAB_SSH_PASSWORD. Uses the clipboard of this PC.</summary>
+    [LabFact("RDPHERO_LAB_RDP_PASSWORD")]
+    public void Lab_SessionsWorkInAProtectedProcess()
+    {
+        Start("sessions");
+        Assert.Equal("sessions ok", WaitFor("sessions ", seconds: 320));
+    }
+
+    /// <summary>Returns the id of the process that finally runs.</summary>
+    private int Start(string mode, params string[] args)
+    {
+        var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "RdpHero.Tests.exe")) { UseShellExecute = false, CreateNoWindow = true };
+        foreach (string arg in new[] { mode, ReportFile }.Concat(args)) info.ArgumentList.Add(arg);
+        // The .NET these tests run on; it does not have to be the one Windows knows.
+        info.Environment["DOTNET_ROOT"] = Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", ".."));
+        info.Environment.Remove(ProcessProtection.DiagnosticsVariable);
+        using var first = Process.Start(info)!;
+        int pid = int.Parse(WaitFor("ready ").Split(' ')[1]);
+        _started.Add(pid);
+        return pid;
+    }
+
+    private string WaitFor(string prefix, int seconds = 40)
+    {
+        for (var clock = Stopwatch.StartNew(); clock.Elapsed < TimeSpan.FromSeconds(seconds); Thread.Sleep(50))
+        {
+            try
+            {
+                string text = File.Exists(ReportFile) ? File.ReadAllText(ReportFile) : "";
+                if (text.EndsWith('\n') && text.Split('\n').FirstOrDefault(l => l.StartsWith(prefix)) is { } line) return line;
+            }
+            catch (IOException) { } // being written
+        }
+        throw new TimeoutException($"No \"{prefix}\" in: {(File.Exists(ReportFile) ? File.ReadAllText(ReportFile) : "nothing")}");
+    }
+
+    /// <summary>0, or the Windows error.</summary>
+    private static int TryOpen(int pid, uint rights)
+    {
+        IntPtr handle = OpenProcess(rights, false, pid);
+        if (handle == IntPtr.Zero) return Marshal.GetLastWin32Error();
+        CloseHandle(handle);
+        return 0;
+    }
+
+    private static bool HasDiagnosticsPipe(int pid) =>
+        Directory.GetFiles(@"\\.\pipe\").Any(p => p.EndsWith($"dotnet-diagnostic-{pid}", StringComparison.OrdinalIgnoreCase));
+
+    public void Dispose()
+    {
+        foreach (int pid in _started)
+        {
+            IntPtr handle = OpenProcess(Terminate | Synchronize, false, pid);
+            if (handle == IntPtr.Zero) continue;
+            TerminateProcess(handle, 0);
+            WaitForSingleObject(handle, 5000);
+            CloseHandle(handle);
+        }
+        // WebView2's own processes may keep the profile for a moment.
+        try { _dir.Delete(true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool TerminateProcess(IntPtr process, uint code);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr handle);
+}
+
+/// <summary>Administrators keep access on purpose, so there is nothing to refuse when the tests run as one.</summary>
+public sealed class NotElevatedFactAttribute : FactAttribute
+{
+    public NotElevatedFactAttribute()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        if (new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator)) Skip = "Run without administrator rights.";
+    }
+}

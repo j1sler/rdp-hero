@@ -52,6 +52,19 @@ The Windows prototype uses .NET 10, WPF-UI and a dark glass-inspired layout.
 - `SessionReconnector` waits for the port and then connects with `quiet: true`. It needs the lock count (`CredentialCache.Generation`) and the effective profile to be the same as when the user connected. Every place that would open a dialog throws `UserNeededException` then. New prompts in the sign-in path must do the same.
 - The RDP control's own auto-reconnect stays off. `RdpHost.WasConnectionLost` decides what counts as a network failure. A pulled cable gives code 267, which Microsoft's list does not have.
 
+### Protection against other programs of the user
+
+- `Program.Main` calls `ProcessProtection.HandOver` before WPF, settings or logs. The first process starts the same command line
+  again with `DOTNET_EnableDiagnostics=0` and ends. .NET reads that variable before any code of ours runs, and neither its
+  documentation nor its source (`CLRConfig`) has a `runtimeconfig.json` setting for it.
+- The second process is created with its access list, because a handle opened earlier would keep its rights. The user and OWNER RIGHTS
+  get limited query, synchronize and terminate; SYSTEM and administrators keep everything.
+- Never open RDP Hero's own process by id, and do not expect tools to: `Stop-Process`, `taskkill /F` and the Restart Manager ask for more
+  than they get. The Restart Manager needs `PROCESS_VM_READ`, so setup looks for the mutex `App.RunningName` (`AppMutex`) instead.
+- Tests start `RdpHero.Tests.exe` as the protected process (`ProtectionTarget`), never the real app with real settings.
+- `AppServices.LockPassboltIfDue` locks Passbolt alone. It must not touch `Credentials` or its `Generation`: those mean that RDP Hero
+  locked. A sign-in (`BeginSignIn`) or `HoldPassbolt` holds it off; waiting for a server (`waiting: true`) does not.
+
 ## Hard security rules (non-negotiable)
 
 1. **No secret ever touches disk**: not config, not logs, not crash dumps, not Credential Manager.
@@ -93,6 +106,7 @@ SSH sign-in and lock handling were checked against the lab SSH target. A full RD
 
 ```
 src\RdpHero\
+  Program.cs               Main: protects the process first, then starts the app
   App.xaml(.cs)            composition root: LogService → ConfigService → WpfDialogService → AppServices → MainViewModel → MainWindow
   MainWindow.xaml(.cs)     title bar, toolbar (search + New*), TreeView, splitter, TabControl; geometry persistence; Ctrl+K / Ctrl+Tab handling
   Models\
@@ -104,6 +118,7 @@ src\RdpHero\
     ConfigService.cs       %APPDATA%\RdpHero\config.json, atomic save, corrupt-file backup, injectable dir for tests
     LogService.cs          %APPDATA%\RdpHero\logs\rdphero-yyyyMMdd.log, never throws
     SecretValue.cs         in-memory secret, ToString redacted, Dispose zeroes bytes
+    ProcessProtection.cs   restart without .NET diagnostics, access list of the process
     RdpServerCheck.cs      certificate check before an RDP sign-in, and the per-certificate question
     FolderDefaults.cs      inherited settings, environment, which servers would newly get a stored sign-in
     QuickConnect.cs        reads servers typed into the search box; refuses passwords
@@ -348,3 +363,10 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
 - **Change:** Five public issues: key file path from PuTTY (good first issue), and testers for shared Passbolt 5 entries, serial devices, Remote Credential Guard and Restricted Admin, and screen readers.
 - **Evidence:** The facts in them were checked against the code, and their links open.
 - **Next:** The launch posts. Lab passwords are still in a plain file.
+
+### 2026-12-22: launch texts
+
+- **Status:** Done, local only.
+- **Change:** Post drafts for 0.3.1 in the ignored `artifacts/launch`. No draft for Hacker News, whose guidelines do not allow generated or AI-edited text.
+- **Evidence:** Links open, and the claims match `SECURITY.md`. The rules of the subreddits could not be read automatically.
+- **Next:** The maintainer posts. Lab passwords are still in a plain file.

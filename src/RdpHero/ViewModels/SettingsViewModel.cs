@@ -62,6 +62,16 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public int AutoLockMinutes { get => Ui.AutoLockMinutes; set => Change(() => Ui.AutoLockMinutes = value); }
 
+    public IReadOnlyList<Choice<PassboltLock>> PassboltLockChoices { get; } =
+    [
+        new(PassboltLock.WithEverything, "With the rest"),
+        new(PassboltLock.AfterFiveMinutes, "After 5 min"),
+        new(PassboltLock.AfterOneMinute, "After 1 min"),
+        new(PassboltLock.AfterEachConnection, "After each connection"),
+    ];
+
+    public PassboltLock PassboltLock { get => Ui.PassboltLock; set => Change(() => Ui.PassboltLock = value); }
+
     public bool LockOnMinimize { get => Ui.LockOnMinimize; set => Change(() => Ui.LockOnMinimize = value); }
 
     public bool ConfirmClose { get => Ui.ConfirmClose; set => Change(() => Ui.ConfirmClose = value); }

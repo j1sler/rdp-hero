@@ -70,9 +70,13 @@ internal sealed class FakeDialogService : IDialogService
     }
 
 
+    /// <summary>Runs while the fake passphrase prompt is "open".</summary>
+    public Action? OnPassphrase { get; set; }
+
     public SecretValue? PromptPassphrase(string title, string message)
     {
         PassphrasePromptCount++;
+        OnPassphrase?.Invoke();
         return Passphrase == null ? null : new SecretValue(Passphrase);
     }
 

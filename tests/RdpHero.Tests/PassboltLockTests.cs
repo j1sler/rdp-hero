@@ -1,0 +1,245 @@
+using System.IO;
+using System.Net;
+using RdpHero.Models;
+using RdpHero.Services;
+using RdpHero.Services.Passbolt;
+using RdpHero.ViewModels;
+
+namespace RdpHero.Tests;
+
+/// <summary>The whole app without its windows, connected to a simulated Passbolt, with a clock that only moves by hand.</summary>
+internal sealed class TestVault : IDisposable
+{
+    public const string Entry = "aaaaaaaa-0000-0000-0000-000000000001";
+
+    private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("rdphero-vault-");
+    private readonly PassboltClient _client;
+
+    public TestVault()
+    {
+        var config = new AppConfig
+        {
+            Passbolt = new() { ServerUrl = MockPassbolt.ExpectedDomain, UserId = "00000000-0000-4000-8000-000000000001", KeyImported = true },
+        };
+        var handler = Server.CreateHandler();
+        var respond = handler.Responder!;
+        handler.Responder = async (request, body) =>
+        {
+            OnRequest?.Invoke(request.RequestUri!.AbsolutePath);
+            if (Answer != null) await Answer.Task;
+            return request.RequestUri!.AbsolutePath == "/resources.json"
+                ? MockHttpHandler.Json(HttpStatusCode.OK, new { body = Resources })
+                : await respond(request, body);
+        };
+        _client = new PassboltClient(config.Passbolt, handler);
+        Services = new AppServices(config, new ConfigService(_dir.FullName), new LogService(_dir.FullName), Dialogs, _client);
+        Services.Passbolt.Clock = () => (long)Now.TotalMilliseconds;
+        using var key = new SecretValue(TestKeys.User.SecretArmored);
+        Services.KeyStore.Save(key);
+    }
+
+    public MockPassbolt Server { get; } = new() { RequireMatchingUserId = false };
+
+    public FakeDialogService Dialogs { get; } = new() { ConfirmResponse = true, Passphrase = TestKeys.UserPassphrase };
+
+    public AppServices Services { get; }
+
+    public TimeSpan Now { get; set; } = TimeSpan.FromHours(1);
+
+    public object[] Resources { get; set; } = [new { id = Entry, name = "srv01", username = "alice", uri = "ssh://srv01" }];
+
+    public Action<string>? OnRequest { get; set; }
+
+    /// <summary>Set to make the server take its time.</summary>
+    public TaskCompletionSource? Answer { get; set; }
+
+    /// <summary>What the timer of the app does every two seconds.</summary>
+    public bool IsOpenAfter(double minutes)
+    {
+        Now += TimeSpan.FromMinutes(minutes);
+        Services.LockPassboltIfDue();
+        return Services.Passbolt.IsUnlocked;
+    }
+
+    public void Dispose()
+    {
+        Services.Passbolt.Dispose();
+        _client.Dispose();
+        try { _dir.Delete(true); } catch (IOException) { }
+    }
+}
+
+public sealed class PassboltLockTests : IDisposable
+{
+    private static readonly SshConnection Ssh = new() { Name = "srv01", Host = "srv01", Port = 22 };
+
+    private readonly TestVault _vault = new();
+
+    private AppServices Services => _vault.Services;
+
+    public void Dispose() => _vault.Dispose();
+
+    private Task UnlockAsync(PassboltLock when)
+    {
+        Services.Config.Ui.PassboltLock = when;
+        return Services.Passbolt.UnlockAsync();
+    }
+
+    [Theory]
+    [InlineData(PassboltLock.AfterOneMinute, 1)]
+    [InlineData(PassboltLock.AfterFiveMinutes, 5)]
+    [InlineData(PassboltLock.AfterEachConnection, 1)] // unlocked by hand, and no connection followed
+    public async Task MinutesCountFromTheLastUse(PassboltLock when, int minutes)
+    {
+        await UnlockAsync(when);
+        Assert.True(_vault.IsOpenAfter(minutes - 0.1));
+        await Services.Passbolt.ListEntriesAsync();
+        Assert.True(_vault.IsOpenAfter(minutes - 0.1));
+        Assert.False(_vault.IsOpenAfter(0.1));
+    }
+
+    [Fact]
+    public async Task ByDefaultItLocksWithTheRest()
+    {
+        await UnlockAsync(default);
+        Services.BeginSignIn(() => { }).Dispose();
+        Assert.True(_vault.IsOpenAfter(10_000));
+        Services.LockAll();
+        Assert.False(Services.Passbolt.IsUnlocked);
+    }
+
+    [Fact]
+    public async Task OnlyPassboltLocks()
+    {
+        var account = Guid.NewGuid();
+        using (var typed = new SecretValue("pw")) Services.Credentials.SetPassword(account, typed);
+        int generation = Services.Credentials.Generation, stopped = 0;
+        using var reconnect = Services.BeginSignIn(() => stopped++, waiting: true);
+        await UnlockAsync(PassboltLock.AfterOneMinute);
+
+        Assert.False(_vault.IsOpenAfter(1)); // a tab that waits for its server does not keep it open
+        using (var kept = Services.Credentials.TryGetPassword(account)) Assert.Equal("pw", kept!.Expose());
+        Assert.Equal((generation, 0), (Services.Credentials.Generation, stopped));
+    }
+
+    [Fact]
+    public async Task AfterEachConnectionItLocksOnceTheLastSignInEnds()
+    {
+        await UnlockAsync(PassboltLock.AfterEachConnection);
+        var first = Services.BeginSignIn(() => { });
+        var second = Services.BeginSignIn(() => { });
+        first.Dispose();
+        Assert.True(_vault.IsOpenAfter(60));
+        second.Dispose();
+        Assert.False(Services.Passbolt.IsUnlocked); // at once, not at the next tick
+        second.Dispose(); // ending twice changes nothing
+
+        // The connection before does not count against the next unlock.
+        await UnlockAsync(PassboltLock.AfterEachConnection);
+        Assert.True(_vault.IsOpenAfter(0));
+    }
+
+    [Theory]
+    [InlineData(PassboltLock.AfterOneMinute)]
+    [InlineData(PassboltLock.AfterFiveMinutes)]
+    [InlineData(PassboltLock.AfterEachConnection)]
+    public async Task ASignInIsNeverCutOff(PassboltLock when)
+    {
+        await UnlockAsync(when);
+        _vault.Resources = [new { id = TestVault.Entry, name = "srv01", username = "alice", uri = "" }]; // not sure: opens the picker
+        _vault.Dialogs.PickIndex = 0;
+        bool open = false;
+        _vault.Dialogs.OnPick = () => open = _vault.IsOpenAfter(30);
+        _vault.OnRequest = _ => { if (!_vault.IsOpenAfter(30)) open = false; };
+        using (Services.BeginSignIn(() => { }))
+        {
+            Assert.True(_vault.IsOpenAfter(30)); // for example at the certificate question
+            using var credential = await Services.Login.GetSshCredentialAsync(Ssh, _ => { }, default);
+            Assert.Equal("s3cret!42", credential!.Password.Expose());
+            Assert.True(open);
+        }
+        Assert.Equal(1, _vault.Dialogs.PassphrasePromptCount);
+        Assert.False(_vault.IsOpenAfter(30));
+    }
+
+    [Fact]
+    public async Task ARunningRequestIsNeverCutOff()
+    {
+        await UnlockAsync(PassboltLock.AfterOneMinute);
+        _vault.Answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = Services.Passbolt.ListEntriesAsync();
+        var second = Services.Passbolt.ListEntriesAsync(); // waits for its turn
+        Assert.True(_vault.IsOpenAfter(30));
+        _vault.Answer.SetResult();
+        Assert.Single((await first).Entries);
+        Assert.Single((await second).Entries);
+        Assert.True(_vault.IsOpenAfter(0.9)); // counted from the end of the last request
+        Assert.False(_vault.IsOpenAfter(0.1));
+    }
+
+    [Fact]
+    public async Task ASignInThatEndsDuringAnUnlockByHandDoesNotUndoIt()
+    {
+        var other = Services.BeginSignIn(() => { });
+        _vault.Dialogs.OnPassphrase = () =>
+        {
+            other.Dispose();
+            Assert.False(_vault.IsOpenAfter(30));
+        };
+        await UnlockAsync(PassboltLock.AfterEachConnection);
+        Assert.True(_vault.IsOpenAfter(0));
+    }
+
+    [Fact]
+    public async Task TheEditorKeepsItOpenBetweenUnlockAndSearch()
+    {
+        await UnlockAsync(PassboltLock.AfterEachConnection);
+        var hold = Services.HoldPassbolt();
+        Services.BeginSignIn(() => { }).Dispose(); // a tab connects meanwhile
+        Assert.True(_vault.IsOpenAfter(30));
+        hold.Dispose();
+        hold.Dispose();
+        Assert.False(Services.Passbolt.IsUnlocked);
+        await UnlockAsync(PassboltLock.AfterEachConnection);
+        using (Services.HoldPassbolt())
+        {
+            Services.LockAll(); // everything: nothing holds that up
+            Assert.False(Services.Passbolt.IsUnlocked);
+        }
+    }
+
+    /// <summary>With automatic, fixed and account sign-in: the user is needed, and nothing is asked.</summary>
+    [Fact]
+    public async Task ReconnectingWithALockedPassboltAsksNothing()
+    {
+        await UnlockAsync(PassboltLock.AfterEachConnection);
+        Assert.False(_vault.IsOpenAfter(1));
+        int prompts = _vault.Dialogs.PassphrasePromptCount;
+        var account = new CredentialAccount { Username = "alice", PassboltResourceId = TestVault.Entry };
+        Services.Config.Accounts.Add(account);
+        Services.Config.DefaultAccountId = account.Id;
+        RdpConnection automatic = new() { Host = "srv01" }, fixedEntry = new() { Host = "srv01" }, saved = new() { Host = "srv01" };
+        fixedEntry.SetSignIn(RdpSignIn.Passbolt, passboltResourceId: TestVault.Entry);
+        saved.SetSignIn(RdpSignIn.Account, account.Id);
+        foreach (var rdp in new[] { automatic, fixedEntry, saved })
+            await Assert.ThrowsAsync<UserNeededException>(() => Services.Login.GetRdpSignInAsync(rdp, _ => { }, default, quiet: true));
+        await Assert.ThrowsAsync<UserNeededException>(() => Services.Login.GetSshCredentialAsync(Ssh, _ => { }, default, quiet: true));
+
+        Assert.Equal(prompts, _vault.Dialogs.PassphrasePromptCount);
+        Assert.Equal((0, 0, 0), (_vault.Dialogs.CredentialPrompts.Count, _vault.Dialogs.PickCount, _vault.Dialogs.Notices.Count));
+        Assert.Equal(0, _vault.Server.SecretCount);
+    }
+
+    [Fact]
+    public void TheSettingIsSavedAndOddValuesMeanTheDefault()
+    {
+        using var settings = new SettingsViewModel(Services);
+        Assert.Equal(PassboltLock.WithEverything, settings.PassboltLock);
+        Assert.Equal(Enum.GetValues<PassboltLock>().Order(), settings.PassboltLockChoices.Select(c => c.Value).Order());
+        settings.PassboltLock = PassboltLock.AfterEachConnection;
+        Assert.Equal(PassboltLock.AfterEachConnection, Services.ConfigService.Load().Ui.PassboltLock);
+
+        File.WriteAllText(Services.ConfigService.ConfigPath, """{"Ui":{"PassboltLock":17}}""");
+        Assert.Equal(PassboltLock.WithEverything, Services.ConfigService.Load().Ui.PassboltLock);
+    }
+}

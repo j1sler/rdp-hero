@@ -104,6 +104,15 @@ public sealed class UiSettings
 
     public bool LockOnMinimize { get; set; }
 
+    private PassboltLock _passboltLock;
+
+    /// <summary>Lock Passbolt sooner than the rest. Minutes count from its last use.</summary>
+    public PassboltLock PassboltLock
+    {
+        get => _passboltLock;
+        set => _passboltLock = Enum.IsDefined(value) ? value : PassboltLock.WithEverything;
+    }
+
     /// <summary>Ask before a tab or the window with a connected session closes.</summary>
     public bool ConfirmClose { get; set; } = true;
 

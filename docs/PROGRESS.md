@@ -303,3 +303,10 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
 - **Change:** Prerelease `v0.3.0` (setup, portable zip, checksums) and the security advisory GHSA-m4hf-7j3m-25m2 for the 0.2.0 import leak.
 - **Evidence:** CI passed on `main`, both files carry the release commit, and the public downloads match `SHA256SUMS.txt`.
 - **Next:** Live check with a real Passbolt 5, code signing, then 0.4.
+
+### 2026-12-22: 0.2.0 downloads removed
+
+- **Status:** Done.
+- **Change:** Removed the 0.2.0 setup and portable zip from its release because of GHSA-m4hf-7j3m-25m2. The release page stays, with a note that points to 0.3.0. The tag and source are unchanged.
+- **Evidence:** Both public links answer 404, and the 0.3.0 download works.
+- **Next:** Live check with a real Passbolt 5, code signing, then 0.4.

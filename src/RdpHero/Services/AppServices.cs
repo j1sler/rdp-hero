@@ -161,25 +161,25 @@ public sealed class AppServices
     /// Registers a sign-in that has not finished, so that a lock (idle included) stops it.
     /// UI thread only. Dispose the result once the session is signed in or has failed.
     /// </summary>
-    /// <param name="waiting">
-    /// Only waits for a server, up to an hour. That does not keep Passbolt from locking early; a sign-in does.
+    /// <param name="needsPassbolt">
+    /// Keeps Passbolt from locking early until it ends. False for sign-ins without Passbolt and while only waiting for a server.
     /// </param>
-    public IDisposable BeginSignIn(Action stop, bool waiting = false)
+    public IDisposable BeginSignIn(Action stop, bool needsPassbolt = true)
     {
-        var pending = new PendingSignIn(this, stop, waiting);
+        var pending = new PendingSignIn(this, stop, needsPassbolt);
         _signIns.Add(pending);
         return pending;
     }
 
-    private sealed class PendingSignIn(AppServices owner, Action stop, bool waiting) : IDisposable
+    private sealed class PendingSignIn(AppServices owner, Action stop, bool needsPassbolt) : IDisposable
     {
-        public bool Waiting => waiting;
+        public bool NeedsPassbolt => needsPassbolt;
 
         public void Stop() => stop();
 
         public void Dispose()
         {
-            if (!owner._signIns.Remove(this) || waiting) return;
+            if (!owner._signIns.Remove(this) || !needsPassbolt) return;
             // Not while it is locked: an unlock by hand that is just under way would be undone at once.
             if (owner.Passbolt.IsUnlocked) owner._connectionEnded = true;
             owner.LockPassboltIfDue();
@@ -223,7 +223,7 @@ public sealed class AppServices
             _connectionEnded = false;
             return;
         }
-        if (Passbolt.IsBusy || _passboltHolds > 0 || _signIns.Any(signIn => !signIn.Waiting)) return;
+        if (Passbolt.IsBusy || _passboltHolds > 0 || _signIns.Any(signIn => signIn.NeedsPassbolt)) return;
         bool due = Config.Ui.PassboltLock switch
         {
             PassboltLock.AfterOneMinute => Passbolt.Unused >= TimeSpan.FromMinutes(1),

@@ -4,10 +4,11 @@
 
 ### Security
 
-- Other programs that run under your account without administrator rights can no longer read RDP Hero's memory, and .NET's
+- RDP Hero refuses other programs under your account direct access to its memory, unless they have administrator rights. .NET's
   diagnostics channel is closed. That stops simple password stealers, not every kind of malware:
   [SECURITY.md](SECURITY.md#malware-under-your-own-account) says what remains.
-- New setting **Lock Passbolt**: with everything else as before, after 1 or 5 minutes without use, or after each connection. Typed
+- New setting **Lock Passbolt**: with everything else as before, after 1 or 5 minutes without use, or after each connection
+  that may use it. Typed
   passwords and connected sessions stay. While Passbolt is locked, sessions that need it say that the server is back and wait for you.
 
 ### Changed

@@ -133,7 +133,7 @@ public partial class SshSessionView : UserControl, ISessionView
         _session = null;
         // Locking ends a sign-in that is still under way, including one waiting at the host-key prompt.
         using var signIn = CancellationTokenSource.CreateLinkedTokenSource(_closed.Token);
-        using var pending = _services.BeginSignIn(signIn.Cancel);
+        using var pending = _services.BeginSignIn(signIn.Cancel, _services.Login.MayUsePassbolt(profile));
         _signIn = signIn;
         bool stopped = false; // the reason is shown already
         try

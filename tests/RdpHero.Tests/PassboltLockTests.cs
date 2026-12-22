@@ -114,7 +114,7 @@ public sealed class PassboltLockTests : IDisposable
         var account = Guid.NewGuid();
         using (var typed = new SecretValue("pw")) Services.Credentials.SetPassword(account, typed);
         int generation = Services.Credentials.Generation, stopped = 0;
-        using var reconnect = Services.BeginSignIn(() => stopped++, waiting: true);
+        using var reconnect = Services.BeginSignIn(() => stopped++, needsPassbolt: false);
         await UnlockAsync(PassboltLock.AfterOneMinute);
 
         Assert.False(_vault.IsOpenAfter(1)); // a tab that waits for its server does not keep it open
@@ -160,6 +160,35 @@ public sealed class PassboltLockTests : IDisposable
         }
         Assert.Equal(1, _vault.Dialogs.PassphrasePromptCount);
         Assert.False(_vault.IsOpenAfter(30));
+    }
+
+    [Fact]
+    public void OnlySignInsThatMayNeedPassboltKeepItOpen()
+    {
+        CredentialAccount typed = new() { Username = "alice" }, stored = new() { Username = "bob", PassboltResourceId = TestVault.Entry };
+        Services.Config.Accounts.Add(typed);
+        Services.Config.Accounts.Add(stored);
+        bool Rdp(RdpSignIn mode, Guid? account = null, string? entry = null)
+        {
+            var rdp = new RdpConnection { Host = "srv01" };
+            rdp.SetSignIn(mode, account, entry);
+            return Services.Login.MayUsePassbolt(rdp);
+        }
+        Assert.True(Rdp(RdpSignIn.Automatic));
+        Assert.True(Rdp(RdpSignIn.Passbolt, entry: TestVault.Entry));
+        Assert.True(Rdp(RdpSignIn.Account, stored.Id));
+        Assert.False(Rdp(RdpSignIn.Account, typed.Id));
+        Assert.False(Rdp(RdpSignIn.Ask));
+        Assert.False(Rdp(RdpSignIn.RemoteCredentialGuard));
+        Assert.False(Rdp(RdpSignIn.RestrictedAdmin));
+        Assert.True(Services.Login.MayUsePassbolt(Ssh));
+        Assert.False(Services.Login.MayUsePassbolt(new SshConnection { Host = "srv01", AskForCredentials = true }));
+        Assert.False(Services.Login.MayUsePassbolt(new SshConnection { Host = "srv01", KeyFile = @"C:\keys\id" }));
+        Assert.True(Services.Login.MayUsePassbolt(new SshConnection { Host = "srv01", KeyFile = @"C:\keys\id", KeyPassphraseResourceId = TestVault.Entry }));
+        Services.Config.Passbolt.KeyImported = false; // not set up: only the default account could need it
+        Assert.False(Rdp(RdpSignIn.Automatic));
+        Services.Config.DefaultAccountId = stored.Id;
+        Assert.True(Rdp(RdpSignIn.Automatic));
     }
 
     [Fact]

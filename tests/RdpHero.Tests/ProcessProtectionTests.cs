@@ -83,6 +83,7 @@ public sealed class ProcessProtectionTests : IDisposable
 
     private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("rdphero-protect-");
     private readonly List<int> _started = [];
+    private readonly Dictionary<string, string> _environment = [];
 
     private string ReportFile => Path.Combine(_dir.FullName, "report.txt");
 
@@ -105,6 +106,27 @@ public sealed class ProcessProtectionTests : IDisposable
         Assert.Equal(2, lines.Count(l => l.StartsWith("start "))); // the first process and its one copy
         Assert.Equal($"ready {pid} incomplete=False variable=none args=two words|a\"quote|", lines[^1]);
         Assert.False(HasDiagnosticsPipe(pid));
+    }
+
+    /// <summary>Some PCs have the .NET variable set for everything. The first process has no protection from the start, so it still hands over.</summary>
+    [Fact]
+    public void ItAlsoHandsOverWhenDiagnosticsAreOffAnyway()
+    {
+        _environment[ProcessProtection.DiagnosticsVariable] = "0";
+        int pid = Start("protected");
+        Assert.Equal(2, File.ReadAllLines(ReportFile).Count(l => l.StartsWith("start ")));
+        Assert.False(HasDiagnosticsPipe(pid));
+    }
+
+    /// <summary>For example when RDP Hero already runs as administrator and is started once more without.</summary>
+    [Fact]
+    public void AMarkerItMayNotOpenDoesNotStopTheProgram()
+    {
+        var security = new System.Security.AccessControl.MutexSecurity();
+        security.SetSecurityDescriptorSddlForm("D:P(A;;GR;;;WD)");
+        using var foreign = MutexAcl.Create(false, App.RunningName, out bool created, security);
+        Assert.True(created, "close RDP Hero to run this test");
+        Assert.Null(App.MarkRunning());
     }
 
     /// <summary>Without the protection both ways in are open, so the tests above would notice if it did nothing.</summary>
@@ -148,6 +170,7 @@ public sealed class ProcessProtectionTests : IDisposable
         // The .NET these tests run on; it does not have to be the one Windows knows.
         info.Environment["DOTNET_ROOT"] = Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", ".."));
         info.Environment.Remove(ProcessProtection.DiagnosticsVariable);
+        foreach (var (name, value) in _environment) info.Environment[name] = value;
         using var first = Process.Start(info)!;
         int pid = int.Parse(WaitFor("ready ").Split(' ')[1]);
         _started.Add(pid);

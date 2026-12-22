@@ -51,6 +51,28 @@ public sealed class LoginService
         _config.Passbolt.KeyImported && PassboltBootstrap.IsValidServerUrl(_config.Passbolt.ServerUrl ?? "");
 
     /// <summary>
+    /// False when a sign-in cannot need Passbolt, whatever the user answers. Takes the effective connection.
+    /// </summary>
+    public bool MayUsePassbolt(CredentialConnection connection)
+    {
+        bool HasEntry(Guid? account) => Guid.TryParse(_config.FindAccount(account)?.PassboltResourceId, out _);
+        return connection switch
+        {
+            RdpConnection rdp => rdp.SignIn switch
+            {
+                RdpSignIn.Passbolt => true,
+                RdpSignIn.Automatic => PassboltConfigured || HasEntry(_config.DefaultAccountId),
+                RdpSignIn.Account => HasEntry(rdp.AccountId),
+                _ => false,
+            },
+            SshConnection { AskForCredentials: true } => false,
+            SshConnection { KeyFile: not null } key => Guid.TryParse(key.KeyPassphraseResourceId, out _),
+            SshConnection ssh => PassboltConfigured || Guid.TryParse(ssh.PassboltResourceId, out _),
+            _ => false,
+        };
+    }
+
+    /// <summary>
     /// Returns null when the user cancels a prompt or RDP Hero locks meanwhile. With <paramref name="quiet"/> it
     /// throws <see cref="UserNeededException"/> instead of asking anything.
     /// </summary>

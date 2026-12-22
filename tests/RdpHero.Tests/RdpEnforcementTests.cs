@@ -252,6 +252,81 @@ public sealed class RdpEnforcementTests
         });
     }
 
+    /// <summary>The whole tab: a sign-in without Passbolt that waits at a question does not keep it open.</summary>
+    [Fact]
+    public async Task ASignInWithoutPassboltDoesNotKeepItOpen()
+    {
+        using var vault = new TestVault();
+        await vault.Services.Passbolt.UnlockAsync();
+        await WindowsDesktop.OnControlThread(() =>
+        {
+            vault.Services.Config.Ui.PassboltLock = PassboltLock.AfterOneMinute;
+            vault.Services.RdpTrust.Check = new UnverifiedServer();
+            var connection = new RdpConnection { Name = "srv01", Host = "127.0.0.1", Port = 1 };
+            connection.SetSignIn(RdpSignIn.RemoteCredentialGuard);
+            bool? open = null;
+            vault.Dialogs.ConfirmResponse = false; // the certificate question: No
+            vault.Dialogs.OnConfirm = () => open = vault.IsOpenAfter(1);
+            var view = new RdpHero.Views.RdpSessionView(connection, vault.Services);
+            var window = new Window { Content = view, ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
+            try
+            {
+                window.Show();
+                PumpUntil(() => view.StatusText.Text.StartsWith("Not connected", StringComparison.Ordinal));
+                Assert.False(open);
+            }
+            finally
+            {
+                view.Cleanup();
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>The whole tab: the server is back, Passbolt is locked, and nothing asks for the passphrase.</summary>
+    [Fact]
+    public async Task ReconnectingWithALockedPassboltWaitsForTheUser()
+    {
+        using var vault = new TestVault();
+        await WindowsDesktop.OnControlThread(() =>
+        {
+            vault.Services.RdpTrust.Check = new VerifiedServer();
+            var connection = new RdpConnection { Name = "srv01", Host = "127.0.0.1", Port = 1 };
+            connection.SetSignIn(RdpSignIn.Passbolt, passboltResourceId: TestVault.Entry);
+            var view = new RdpHero.Views.RdpSessionView(connection, vault.Services);
+            view._reconnector.Knock = (_, _, _) => Task.FromResult(true);
+            view._reconnector.Delay = (_, _) => Task.CompletedTask;
+            var window = new Window { Content = view, ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
+            try
+            {
+                vault.Dialogs.Passphrase = null; // the first, normal attempt asks, and the user cancels
+                window.Show();
+                PumpUntil(() => vault.Dialogs.Notices.Count > 0 && view.WaitButton.IsVisible);
+                Assert.Equal(1, vault.Dialogs.PassphrasePromptCount);
+                view.WaitButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                PumpUntil(() => view.StatusText.Text.Contains("answers again"));
+                Assert.Equal((1, 1), (vault.Dialogs.PassphrasePromptCount, vault.Dialogs.Notices.Count));
+            }
+            finally
+            {
+                view.Cleanup();
+                window.Close();
+            }
+        });
+    }
+
+    private static void PumpUntil(Func<bool> done)
+    {
+        var frame = new DispatcherFrame();
+        var poll = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
+        var limit = DateTime.UtcNow.AddSeconds(20);
+        poll.Tick += (_, _) => frame.Continue = !done() && DateTime.UtcNow < limit;
+        poll.Start();
+        Dispatcher.PushFrame(frame);
+        poll.Stop();
+        Assert.True(done(), "timed out");
+    }
+
     private delegate bool WindowCallback(IntPtr window, IntPtr parameter);
 
     [DllImport("user32.dll")]

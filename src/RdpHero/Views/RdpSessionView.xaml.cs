@@ -29,7 +29,7 @@ public partial class RdpSessionView : UserControl, ISessionView
     private bool _dynamicResize = true;
     private bool _connecting;
     private bool _tried;
-    private readonly SessionReconnector _reconnector;
+    internal readonly SessionReconnector _reconnector;
     private string? _started; // what the user last connected to, and as whom
     private LiveServer? _live;
 
@@ -137,7 +137,7 @@ public partial class RdpSessionView : UserControl, ISessionView
             if (starting) attemptEnd.Cancel();
             ReleaseHost();
             Status = LockedStatus;
-        });
+        }, _services.Login.MayUsePassbolt(profile));
         try
         {
             Status = $"Checking the certificate of {profile.Host}...";

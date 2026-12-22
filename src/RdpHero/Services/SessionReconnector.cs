@@ -102,7 +102,7 @@ public sealed class SessionReconnector(AppServices services, string server, Acti
             ? $"{reason} Waiting for {server}. RDP Hero locked, so it will not sign in by itself."
             : $"{reason} Waiting for {server} to answer...").TrimStart());
         // Counts as a sign-in under way, so the idle lock also covers it.
-        var pending = services.BeginSignIn(() => { if (_waiting == waiting) Report(); }, waiting: true);
+        var pending = services.BeginSignIn(() => { if (_waiting == waiting) Report(); }, needsPassbolt: false);
         try
         {
             Report();

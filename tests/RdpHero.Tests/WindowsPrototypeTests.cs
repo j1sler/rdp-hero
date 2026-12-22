@@ -322,7 +322,7 @@ public sealed class WindowsDesktop
         var started = new TaskCompletionSource<Dispatcher>();
         var thread = new Thread(() =>
         {
-            var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, ResourcesOnly = true };
             app.InitializeComponent();
             App.ApplyAccent();
             started.SetResult(app.Dispatcher);

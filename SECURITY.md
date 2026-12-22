@@ -63,15 +63,16 @@ Passbolt private key, your organisation's metadata keys and the access token. Si
 
 **What RDP Hero does**
 
-- It refuses other programs that run as you, without administrator rights, access to its memory: no reading, writing, new
-  threads, copied handles or changed permissions. The program starts itself a second time, and Windows creates that
+- It refuses direct access to its process to other programs that run as you without administrator rights: no reading or writing
+  of its memory, no new threads, no copied handles, no changed permissions. The program starts itself a second time, and Windows creates that
   second process with these limits in place.
 - .NET's diagnostics channel, through which any program of yours could ask for a memory dump, is closed.
 - **Settings > Lock Passbolt** removes the Passbolt keys sooner than the rest: after 1 or 5 minutes without use, or after each
-  connection. By default they stay until everything locks.
+  connection that may use Passbolt. It never does so during such a sign-in, open questions included, and it can take a few seconds
+  longer. By default the keys stay until everything locks.
 
-This stops simple password stealers that read the memory of running programs. If a step fails, RDP Hero still starts and writes a
-warning to its log.
+This stops simple password stealers that read the memory of running programs. If a step fails, for example because a
+security product forbids it, RDP Hero still starts with less protection and writes a warning to its log.
 
 **What it cannot stop**
 
@@ -79,8 +80,9 @@ warning to its log.
 - Keyloggers, screen recorders and fake password prompts.
 - A changed or replaced `RdpHero.exe`. The normal installation and the portable zip are in folders your account can write to.
   [Installing for all users](README.md#install) makes that harder.
-- Code that Windows itself loads into programs, for example through window hooks, as some keyboard and accessibility tools do, or
-  a program that starts RDP Hero under its own control.
+- More skilled attacks that get code of their own into RDP Hero, for example by taking over one of its running threads (Windows
+  protects those separately, and they are not covered), through window hooks as some keyboard and accessibility tools use them, or by
+  starting RDP Hero under their own control. For a stronger barrier, run RDP Hero under a separate Windows account or on a separate PC.
 - Reading the terminal: SSH and serial output is shown by WebView2, whose processes are not covered. Your Passbolt keys are not
   in them.
 - Reading files. Programs of yours can decrypt the stored Passbolt key file as far as Windows protects it. The passphrase of

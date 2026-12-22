@@ -18,11 +18,23 @@ public partial class App : Application
     internal const string RunningName = "RdpHero.Running";
     private Mutex? _running;
 
+    /// <summary>For tests: styles and dispatcher, without the window, the settings and the log of this user.</summary>
+    internal bool ResourcesOnly { get; init; }
+
+    /// <summary>Only a hint for setup, so nothing about it may stop the program.</summary>
+    internal static Mutex? MarkRunning()
+    {
+        try { return new Mutex(false, RunningName); }
+        // One that runs as administrator owns the name, or something else does. Setup finds that one then.
+        catch (Exception ex) when (ex is UnauthorizedAccessException or WaitHandleCannotBeOpenedException or System.IO.IOException) { return null; }
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (ResourcesOnly) return;
 
-        _running = new Mutex(false, RunningName);
+        _running = MarkRunning();
         ApplyAccent();
         _log = new LogService();
         DispatcherUnhandledException += OnDispatcherUnhandledException;

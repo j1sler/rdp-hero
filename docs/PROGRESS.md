@@ -57,13 +57,19 @@ The Windows prototype uses .NET 10, WPF-UI and a dark glass-inspired layout.
 - `Program.Main` calls `ProcessProtection.HandOver` before WPF, settings or logs. The first process starts the same command line
   again with `DOTNET_EnableDiagnostics=0` and ends. .NET reads that variable before any code of ours runs, and neither its
   documentation nor its source (`CLRConfig`) has a `runtimeconfig.json` setting for it.
+- A variable of our own marks the second process, because `DOTNET_EnableDiagnostics=0` may be set on a PC anyway.
+- Threads keep the default permissions, so other programs can still open them. Only the default access list of the token would
+  change that, and WebView2's processes and everything shared with them would inherit it.
 - The second process is created with its access list, because a handle opened earlier would keep its rights. The user and OWNER RIGHTS
   get limited query, synchronize and terminate; SYSTEM and administrators keep everything.
 - Never open RDP Hero's own process by id, and do not expect tools to: `Stop-Process`, `taskkill /F` and the Restart Manager ask for more
   than they get. The Restart Manager needs `PROCESS_VM_READ`, so setup looks for the mutex `App.RunningName` (`AppMutex`) instead.
+- `new App()` runs `OnStartup` as soon as its dispatcher runs. Tests need `ResourcesOnly`, otherwise the real window opens with the
+  real settings (they did that until 0.3.2).
 - Tests start `RdpHero.Tests.exe` as the protected process (`ProtectionTarget`), never the real app with real settings.
 - `AppServices.LockPassboltIfDue` locks Passbolt alone. It must not touch `Credentials` or its `Generation`: those mean that RDP Hero
-  locked. A sign-in (`BeginSignIn`) or `HoldPassbolt` holds it off; waiting for a server (`waiting: true`) does not.
+  locked. A sign-in (`BeginSignIn`) or `HoldPassbolt` holds it off; one without Passbolt or waiting for a server
+  (`needsPassbolt: false`) does not.
 
 ## Hard security rules (non-negotiable)
 

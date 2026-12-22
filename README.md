@@ -53,8 +53,8 @@ from your [Passbolt](https://www.passbolt.com/), and never writes it to disk. Fr
   optional Passbolt id, never a password.
 - **Auto-lock**: idle timeout, Windows lock and exit lock the vault and clear RDP Hero's own secret buffers
   (see [SECURITY.md](SECURITY.md) for the limits). Passbolt can lock sooner: after 1 or 5 minutes, or after each connection.
-- **Closed to other programs**: programs without administrator rights cannot read RDP Hero's memory. That stops simple password
-  stealers, [not every kind of malware](SECURITY.md#malware-under-your-own-account).
+- **Harder to spy on**: RDP Hero refuses programs without administrator rights direct access to its memory. That stops simple
+  password stealers, [not every kind of malware](SECURITY.md#malware-under-your-own-account).
 - **Import and export**: brings over connections from mRemoteNG, Remote Desktop Connection Manager, MobaXterm, PuTTY and
   `.rdp` files, and exports your list as a backup or for another PC. Passwords are never included.
 - **RDP clipboard sharing is off by default**; turn it on per connection.
@@ -81,7 +81,7 @@ portable zip runs from wherever you put it. Any program that runs as you can cha
 RDP Hero. **For all users** needs an administrator and installs to `C:\Program Files\RDP Hero`, where changing the files needs
 administrator rights again. Keep that folder; another one may not be protected. It does not help if you work as an administrator all the time.
 
-Close RDP Hero before you update it; setup reminds you.
+Close RDP Hero before you update it; setup reminds you. On a PC with several users signed in, each of them has to close it.
 
 Both are self-contained, so no .NET runtime is needed. The builds are **not code-signed yet**, so Windows
 SmartScreen may warn you the first time. Settings live in `%APPDATA%\RdpHero` and stay there if you uninstall.

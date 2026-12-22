@@ -141,6 +141,23 @@ public sealed class EverydayUiTests
     });
 
     [Fact]
+    public Task DialogsHaveADarkTitleBar() => WindowsDesktop.OnControlThread(() =>
+    {
+        foreach (var window in new Window[] { new FolderEditDialog(new FolderNode("f"), [], new AppConfig()), new ConnectionEditDialog(new SshConnection()),
+                     new RdpDetachedWindow("db01", null) })
+        {
+            Offscreen(window).Show();
+            var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+            Assert.Equal((0, 1), (DwmGetWindowAttribute(handle, 20, out int dark, sizeof(int)), dark));
+            if (window is RdpDetachedWindow detached) detached.CloseForGood();
+            else window.Close();
+        }
+    });
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+
+    [Fact]
     public Task FolderEditorReadsAndWritesEverySetting() => WindowsDesktop.OnControlThread(() =>
     {
         var folder = new FolderNode("Servers")

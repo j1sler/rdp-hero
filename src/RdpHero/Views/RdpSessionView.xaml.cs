@@ -168,18 +168,28 @@ public partial class RdpSessionView : UserControl, ISessionView
             _host = host;
             _loggedIn = false;
             _dynamicResize = true;
-            _container = new WindowsFormsHost { Child = host };
+            // The control paints white and grey until the server sends a picture. It has to be visible to be created, so that
+            // happens at the size of one pixel; then it gets its real size, hidden, and the dark area shows through.
+            _container = new WindowsFormsHost
+            {
+                Child = host, Width = 1, Height = 1, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+            };
             Home.Children.Add(_container);
             Home.UpdateLayout();
             host.CreateControl();
             var (width, height, scale) = DisplayPixels();
             _services.Log.Info($"{LogService.Tag(profile)}: starting at {width}x{height} at {scale}%.");
             host.Configure(profile, width, height, scale, EnvironmentStyle.Title(profile.Name, Environment));
+            if (!profile.MultiMonitor) _container.Visibility = Visibility.Hidden; // "All monitors" opens a window of its own
+            foreach (var property in new[] { WidthProperty, HeightProperty, HorizontalAlignmentProperty, VerticalAlignmentProperty })
+                _container.ClearValue(property);
+            Home.UpdateLayout();
             var attempt = signIn;
             host.Start(profile, signIn, () => Dispatcher.BeginInvoke(() =>
             {
                 if (_host != host) return;
                 _loggedIn = true;
+                if (_container != null) _container.Visibility = Visibility.Visible;
                 _reconnector.SessionStarted();
                 EndSignIn();
                 UpdateButtons();

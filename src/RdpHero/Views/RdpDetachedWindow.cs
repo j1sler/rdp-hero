@@ -32,6 +32,7 @@ internal sealed class RdpDetachedWindow : Window
     {
         Title = title;
         Background = new SolidColorBrush(Color.FromRgb(0x0A, 0x12, 0x20));
+        DarkTitleBar.SetEnabled(this, true);
         ShowInTaskbar = true;
         WindowStartupLocation = WindowStartupLocation.Manual;
         Width = 1280;

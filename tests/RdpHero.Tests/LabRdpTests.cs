@@ -1,5 +1,7 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Forms.Integration;
 using System.Windows.Threading;
 using RdpHero.Models;
 using RdpHero.Services;
@@ -48,14 +50,23 @@ public sealed class LabRdpTests
             vm.OpenConnection(connection);
             var view = Assert.IsType<RdpSessionView>(vm.SelectedTab!.Content);
             var frame = new DispatcherFrame();
-            var poll = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            var poll = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
             var started = DateTime.UtcNow;
+            bool hiddenWhileConnecting = false;
             poll.Tick += (_, _) =>
+            {
+                var control = ((Panel)view.FindName("Display")).Children.OfType<WindowsFormsHost>().SingleOrDefault();
+                if (!view.IsConnected && control != null) hiddenWhileConnecting = !control.IsVisible;
                 frame.Continue = !view.IsConnected && DateTime.UtcNow - started < TimeSpan.FromSeconds(45) && !view.StatusText.Text.Contains("code");
+            };
             poll.Start();
             Dispatcher.PushFrame(frame);
             poll.Stop();
             Assert.True(view.IsConnected, view.StatusText.Text);
+            Assert.True(hiddenWhileConnecting); // no white area before the first picture
+            var display = (Panel)view.FindName("Display");
+            var remote = display.Children.OfType<WindowsFormsHost>().Single();
+            Assert.Equal((true, display.ActualWidth, display.ActualHeight), (remote.IsVisible, remote.ActualWidth, remote.ActualHeight));
             Assert.Equal(0, dialogs.ConfirmCount); // the certificate was verified without a question
 
             services.LockAll();

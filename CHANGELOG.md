@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 (prototype) - 2026-12-22
+
+- Dialogs and detached sessions have a dark title bar that matches the rest of RDP Hero. On Windows 10 it is Windows' own dark one.
+- The remote desktop area stays dark while it connects. It used to flash white and grey.
+
 ## 0.3.0 (prototype) - 2026-12-22
 
 ### Security

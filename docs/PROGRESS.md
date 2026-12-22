@@ -333,3 +333,11 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
 - **Evidence:** The new ones work and the old ones are refused for the domain accounts, the local administrators and the SSH user. 274 of 274 tests pass, lab tests included.
 - **Learned:** After a reset, a domain accepts the previous password for network sign-ins for another hour. Resetting twice ends that.
 - **Next:** Keep the lab passwords encrypted instead of in a plain file.
+
+### 2026-12-22: 0.3.1 and the final demo
+
+- **Status:** Done, released in 0.3.1.
+- **Change:** Dark title bars through the `Sheet` style (`DarkTitleBar`). The RDP control is created at one pixel, hidden, and only shown once the sign-in is complete. The demo opens on a live session, says "RDP and SSH in one window", and says that RDP Hero clears its credential buffers instead of that passwords are gone.
+- **Evidence:** 275 of 275 tests pass, five of them against the lab. Every recorded frame was measured while connecting and reconnecting: nothing is brighter than the remote desktop.
+- **Learned:** Giving the `WindowsFormsHost` a dark background does not stop the flash; the control paints itself.
+- **Next:** Starter issues, then the launch posts. Lab passwords are still in a plain file.

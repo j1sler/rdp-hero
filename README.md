@@ -8,12 +8,12 @@ from your [Passbolt](https://www.passbolt.com/), and never writes it to disk. Fr
 **[Download the latest version](https://github.com/j1sler/rdp-hero/releases)** · [Quick start](#quick-start) ·
 [Help out](#help-out) · [Security](SECURITY.md)
 
-> **Early prototype (0.3.0): please use test systems and test accounts only.** Read the [disclaimer](#disclaimer) and the
+> **Early prototype (0.3.1): please use test systems and test accounts only.** Read the [disclaimer](#disclaimer) and the
 > [known limits](SECURITY.md#known-limits-of-the-prototype) first.
 
-![Demo: import a list from mRemoteNG, sign in to a Windows server, open an SSH tab, come back after a network drop, and lock](docs/images/demo.gif)
+![Demo: a session on a production server, importing a list from mRemoteNG, signing in, an SSH tab, coming back after a network drop, and locking](docs/images/demo.gif)
 
-<sub>Recorded with version 0.3.0 in our test lab. Waiting times are cut.</sub>
+<sub>Recorded with version 0.3.1 in our test lab. Waiting times are cut.</sub>
 
 ## Quick start
 
@@ -22,7 +22,7 @@ from your [Passbolt](https://www.passbolt.com/), and never writes it to disk. Fr
 2. Press **+** and add a connection, or **Import…** a list from mRemoteNG, Remote Desktop Connection Manager, MobaXterm or
    PuTTY. No list at hand? Try [this made-up one](samples/sample-connections.xml).
 3. Double-click a connection and sign in. Or type `srv01` or `ssh alice@srv01` into the search box to connect without saving.
-4. Press **Lock** when you leave. Typed passwords are gone, open sessions stay.
+4. Press **Lock** when you leave. RDP Hero clears its credential buffers and asks again next time; open sessions stay.
 
 ![RDP Hero with a production server in a red frame, favourites and the connection tree](docs/images/screenshot.png)
 

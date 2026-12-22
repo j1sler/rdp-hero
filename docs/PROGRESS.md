@@ -235,3 +235,10 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
 - **Change:** Published https://github.com/j1sler/rdp-hero with a fresh history and the prerelease `v0.1.0` (setup, portable zip, checksums). Private vulnerability reporting, Dependabot alerts and secret push protection are on.
 - **Evidence:** The CI run on `main` passed, and the public downloads match `SHA256SUMS.txt`.
 - **Next:** Server certificate check before NLA starts, code signing, live RDP and Passbolt checks.
+
+### 2026-12-22: README screenshot
+
+- **Status:** Done.
+- **Change:** Added `docs/images/screenshot.png` to the README: the real window with demo connections and the offline terminal.
+- **Evidence:** Image checked for personal data and metadata.
+- **Next:** The terminal scrollbar is white and does not match the dark theme.

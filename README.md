@@ -7,6 +7,8 @@ like mRemoteNG, with a strict "no secret on disk" design.
 > **Status: early prototype (0.1.0).** It works, but has had little live testing. Read the
 > [disclaimer](#disclaimer) before using it with real credentials.
 
+![RDP Hero with a connection tree on the left and the offline terminal preview in a tab](docs/images/screenshot.png)
+
 ## Features
 
 - **Tabs for every protocol**: embedded Windows Remote Desktop (RDP), SSH and serial terminals in one window.

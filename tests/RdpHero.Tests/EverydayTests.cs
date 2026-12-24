@@ -666,7 +666,7 @@ public sealed class ReconnectTests : IDisposable
     {
         using var reconnector = Create();
         reconnector.UserConnects();
-        reconnector.SessionStarted();
+        reconnector.SessionStarted("");
         _services.LockAll();
         _now += TimeSpan.FromHours(2);
         Assert.True(reconnector.ConnectionLost("srv01", 3389));
@@ -737,15 +737,22 @@ public sealed class ReconnectTests : IDisposable
         await vault.Services.Passbolt.UnlockAsync();
         var rdp = new RdpConnection { Name = "srv01", Host = "srv01" };
         var ssh = new SshConnection { Name = "srv01", Host = "srv01" };
-        async Task<string> Rdp(bool quiet = true) { var result = await vault.Services.Login.GetRdpSignInAsync(rdp, _ => { }, default, quiet); result!.Password.Dispose(); return result.Identity; }
-        async Task<string> Ssh(bool quiet = true) { using var result = await vault.Services.Login.GetSshCredentialAsync(ssh, _ => { }, default, quiet); return result!.Identity; }
+        async Task<SignedIn> Rdp(bool quiet = true)
+        {
+            var result = await vault.Services.Login.GetRdpSignInAsync(rdp, _ => { }, default, quiet);
+            result!.Password.Dispose();
+            return result.By;
+        }
+        async Task<SignedIn> Ssh(bool quiet = true)
+        {
+            using var result = await vault.Services.Login.GetSshCredentialAsync(ssh, _ => { }, default, quiet);
+            return result!.By;
+        }
 
         using SessionReconnector forRdp = Create(), forSsh = Create();
-        forRdp.UserConnects();
-        forSsh.UserConnects();
-        Assert.True(forRdp.IsSameSignIn("anything")); // nothing to compare with yet
-        forRdp.SessionStarted(await Rdp(quiet: false));
-        forSsh.SessionStarted(await Ssh(quiet: false));
+        Assert.True(forRdp.IsSameSignIn(new("anything", ""))); // nothing to compare with yet
+        forRdp.SessionStarted("key", await Rdp(quiet: false));
+        forSsh.SessionStarted("key", await Ssh(quiet: false));
         Assert.Equal(2, vault.Dialogs.PickCount);
         Assert.True(forRdp.IsSameSignIn(await Rdp()) && forSsh.IsSameSignIn(await Ssh()));
 
@@ -757,16 +764,20 @@ public sealed class ReconnectTests : IDisposable
         Assert.False(forRdp.IsSameSignIn(await Rdp()));
         Assert.False(forSsh.IsSameSignIn(await Ssh()));
 
-        // The user connects by hand, or has it wait for a restart: what they had before still counts.
+        // The user connects by hand, also when RDP Hero never tried by itself: both are named, although the username is the same.
         forRdp.UserConnects();
         Assert.False(forRdp.IsSameSignIn(await Rdp()));
-        Assert.False(forRdp.MayUse(await Rdp(), "bob (Passbolt: other)")); // the answer is No
-        Assert.Contains("signed in as alice", _dialogs.LastConfirmMessage);
-        Assert.Contains("bob (Passbolt: other)", _dialogs.LastConfirmMessage);
+        Assert.False(forRdp.MayUse(await Rdp(), "key")); // the answer is No
+        Assert.Contains("Before: alice (Passbolt: srv01 admin)", _dialogs.LastConfirmMessage);
+        Assert.Contains("Now: alice (Passbolt: same user)", _dialogs.LastConfirmMessage);
         _dialogs.ConfirmResponse = true;
-        Assert.True(forRdp.MayUse(await Rdp(), "bob"));
-        forRdp.SessionStarted(await Rdp());
-        Assert.True(forRdp.IsSameSignIn(await Rdp()) && forRdp.MayUse("anything", "x")); // a change by the user's own edit is no surprise
+        Assert.True(forRdp.MayUse(await Rdp(), "key"));
+        Assert.Equal(2, _dialogs.ConfirmCount);
+        // No surprise: the user edited the connection, or typed it.
+        Assert.True(forRdp.MayUse(await Rdp(), "another key"));
+        Assert.True(forRdp.MayUse(new("bob", "bob", Typed: true), "key"));
+        forRdp.SessionStarted("key", await Rdp());
+        Assert.True(forRdp.IsSameSignIn(await Rdp()) && forRdp.MayUse(await Rdp(), "key"));
         Assert.Equal(2, _dialogs.ConfirmCount);
     }
 
@@ -777,12 +788,12 @@ public sealed class ReconnectTests : IDisposable
         for (int i = 0; i < SessionReconnector.MaxAttempts; i++)
         {
             Assert.True(reconnector.ConnectionLost("srv01", 3389));
-            reconnector.SessionStarted();
+            reconnector.SessionStarted("");
             _now += TimeSpan.FromSeconds(5);
         }
         Assert.False(reconnector.ConnectionLost("srv01", 3389));
         Assert.Equal(SessionReconnector.MaxAttempts, _connects);
-        reconnector.SessionStarted();
+        reconnector.SessionStarted("");
         _now += TimeSpan.FromMinutes(2);
         Assert.True(reconnector.ConnectionLost("srv01", 3389));
     }

@@ -51,7 +51,8 @@ You should get a first reply within 14 days. This is a free, volunteer project, 
   of a passphrase has its own field and is never picked as a password by the automatic search.
 - Changing a folder or moving a connection asks first when servers would get a stored sign-in they did not get before.
 - Reconnecting by itself uses only what is unlocked at that moment, and only the username and Passbolt entry of the
-  last session in that tab. When it finds another one, it waits, and asks when you connect. It never opens a prompt, never runs once RDP Hero locked
+  last session in that tab. When it finds another one, it waits. When you connect yourself and Passbolt then offers another one than in the last session of that tab,
+  RDP Hero shows both and asks. It never opens a prompt, never runs once RDP Hero locked
   since you connected or the connection was edited, never repeats a refused sign-in, and stops after five attempts
   without a stable session.
 - `NoStoredSecretsTests` sends marked secrets through every kind of sign-in and searches everything RDP Hero wrote. It also

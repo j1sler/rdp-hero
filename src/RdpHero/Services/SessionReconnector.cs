@@ -5,6 +5,12 @@ namespace RdpHero.Services;
 /// <summary>A sign-in that must not disturb the user would have to ask something.</summary>
 public sealed class UserNeededException() : Exception("The sign-in needs you.");
 
+/// <summary>Who signed in to one server.</summary>
+/// <param name="Identity">Everything that decides which password is sent: the username and the Passbolt entry.</param>
+/// <param name="Who">The same for the user, with where it came from.</param>
+/// <param name="Typed">The user typed it for this very attempt.</param>
+public sealed record SignedIn(string Identity, string Who, bool Typed = false);
+
 /// <summary>
 /// Waits until a server answers again and then connects one tab again. Only knocks on the port while it waits.
 ///
@@ -25,8 +31,7 @@ public sealed class SessionReconnector(AppServices services, string server, Acti
     private int _attempts;
     private int _lockCount = services.Credentials.Generation; // when the user last connected here
     private bool _byHand;
-    private string? _signedInWith; // the last session here
-    private bool _changed;
+    private (string AttemptKey, SignedIn[] Stops)? _last; // the last session here
 
     /// <summary>Replaceable for tests.</summary>
     internal Func<string, int, CancellationToken, Task<bool>> Knock { get; set; } = KnockAsync;
@@ -53,38 +58,33 @@ public sealed class SessionReconnector(AppServices services, string server, Acti
     /// <summary>Still allowed to sign in without the user? Ask again right before anything is sent.</summary>
     public bool MaySignIn => !LockedSince && (_byHand || services.Config.Ui.AutoReconnect);
 
-    /// <param name="identity">See <see cref="SignInResult.Identity"/>.</param>
-    public void SessionStarted(string identity = "")
+    /// <param name="attemptKey">See <see cref="FolderDefaults.AttemptKey"/>.</param>
+    /// <param name="stops">Every server that was signed in to, in this order.</param>
+    public void SessionStarted(string attemptKey, params SignedIn[] stops)
     {
         _connectedAt = Now();
         _byHand = false;
-        _signedInWith = identity;
-        _changed = false;
+        _last = (attemptKey, stops);
     }
 
     /// <summary>
     /// Passbolt can offer another entry for the same server than it did when the user connected. Without the user, only the
     /// sign-in that worked before goes out again. True when there was no session in this tab yet.
     /// </summary>
-    public bool IsSameSignIn(string identity)
-    {
-        bool same = _signedInWith == null || _signedInWith == identity;
-        if (!same) _changed = true;
-        return same;
-    }
+    public bool IsSameSignIn(SignedIn now, int stop = 0) =>
+        _last is not { } last || (stop < last.Stops.Length && last.Stops[stop].Identity == now.Identity);
 
     /// <summary>
-    /// When the user connects after <see cref="IsSameSignIn"/> said no: they were told that the server is back, not that something
-    /// else would be sent. False stops.
+    /// For an attempt of the user: asks when it would send something else than the last session here, although the user changed
+    /// nothing about the connection and did not type it. False stops.
     /// </summary>
-    /// <param name="who">User and origin of the new sign-in.</param>
-    public bool MayUse(string identity, string who)
+    public bool MayUse(SignedIn now, string attemptKey, int stop = 0)
     {
-        if (!_changed || _signedInWith == identity) return true;
-        string before = _signedInWith!.Split('\n')[0];
+        if (now.Typed || _last is not { } last || last.AttemptKey != attemptKey || IsSameSignIn(now, stop)) return true;
         return services.Dialogs.Confirm("Another sign-in than before",
-            $"Your last session with {server} was signed in as {(before.Length == 0 ? "your Windows user" : before)}. RDP Hero now found another sign-in for it, " +
-            $"for example because Passbolt has a better match:\n\n{who}\n\nUse it? Choose No and edit the connection to pin the right one.");
+            $"RDP Hero found another sign-in for {server} than in your last session, for example because Passbolt has a better match.\n\n" +
+            $"Before: {(stop < last.Stops.Length ? last.Stops[stop].Who : "none")}\nNow: {now.Who}\n\n" +
+            "Use the new one? Choose No and edit the connection to pin the right one.");
     }
 
     /// <summary>Call when the user disconnects or stops waiting.</summary>

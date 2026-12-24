@@ -150,9 +150,9 @@ public partial class SshSessionView : UserControl, ISessionView
             bool unprotectedKey = credential.KeyIsUnprotected;
             if (_cleanupDone) return;
             signIn.Token.ThrowIfCancellationRequested();
-            if (quiet && !_reconnector.IsSameSignIn(credential.Identity)) throw new UserNeededException();
+            if (quiet && !_reconnector.IsSameSignIn(credential.By)) throw new UserNeededException();
             if (quiet && !MayGoOn()) return;
-            if (!quiet && !_reconnector.MayUse(credential.Identity, $"{credential.Username} ({credential.Source})"))
+            if (!quiet && !_reconnector.MayUse(credential.By, _started!))
             {
                 StatusText.Text = signIn.IsCancellationRequested ? "Sign-in stopped because RDP Hero locked" : "Sign-in cancelled";
                 SetReady(true);
@@ -186,7 +186,7 @@ public partial class SshSessionView : UserControl, ISessionView
             StatusText.Text = $"Connecting to {profile.Host}:{profile.Port}...";
             var (cols, rows) = _size;
             await Task.Run(() => session.Connect(credential, (uint)cols, (uint)rows, signIn.Token));
-            _reconnector.SessionStarted(credential.Identity);
+            _reconnector.SessionStarted(_started!, credential.By);
         }
         catch (UserNeededException)
         {

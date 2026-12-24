@@ -9,10 +9,12 @@ namespace RdpHero.Services;
 /// <param name="Source">Human-readable origin for the status line, e.g. "Passbolt: srv01".</param>
 /// <param name="AccountId">Saved account whose typed password was used (forgotten if sign-in fails).</param>
 /// <param name="ResourceId">Passbolt entry the password came from.</param>
-public sealed record SignInResult(string Username, string? Domain, SecretValue Password, string Source, Guid? AccountId = null, string? ResourceId = null)
+/// <param name="Typed">Username and password were typed for this attempt.</param>
+public sealed record SignInResult(string Username, string? Domain, SecretValue Password, string Source, Guid? AccountId = null, string? ResourceId = null,
+    bool Typed = false)
 {
-    /// <summary>Who signs in and where the password comes from, see <see cref="SessionReconnector.IsSameSignIn"/>.</summary>
-    public string Identity => $"{LoginName}\n{ResourceId}";
+    /// <summary>See <see cref="SessionReconnector.IsSameSignIn"/>.</summary>
+    public SignedIn By => new($"{LoginName}\n{ResourceId}", $"{LoginName} ({Source})", Typed);
 
     public string LoginName => string.IsNullOrEmpty(Domain) ? Username : $"{Domain}\\{Username}";
 }
@@ -224,7 +226,7 @@ public sealed class LoginService
         }
         var result = await UnlessLocked(ResolveSshAsync(connection, status, ct, quiet), generation);
         // SSH takes "DOMAIN\user" as one name (Windows OpenSSH accepts it); keep the domain if there is one.
-        return result == null ? null : new ManualCredential(result.LoginName, result.Password) { Identity = result.Identity, Source = result.Source };
+        return result == null ? null : new ManualCredential(result.LoginName, result.Password) { By = result.By };
     }
 
     /// <summary>
@@ -238,7 +240,7 @@ public sealed class LoginService
         bool pinned = Guid.TryParse(connection.KeyPassphraseResourceId, out _);
         int generation = _cache.Generation;
         var key = await Task.Run(() => Ssh.SshKeyFile.Open(path, null), ct);
-        bool open = key != null;
+        bool open = key != null, typedName = false;
         bool Stopped() => _cache.Generation != generation || ct.IsCancellationRequested; // locked: no prompt after that
         try
         {
@@ -257,6 +259,7 @@ public sealed class LoginService
             {
                 AskOnlyIfAllowed(quiet);
                 username = NullIfEmpty(_dialogs.Input("Sign in", $"Username for {target}:", ""))?.Trim();
+                typedName = true;
                 if (username == null || Stopped()) return Cancelled();
             }
             if (key == null)
@@ -268,7 +271,7 @@ public sealed class LoginService
                 key = await Task.Run(() => Ssh.SshKeyFile.Open(path, typed), ct);
             }
             if (key == null) throw new Ssh.SshKeyException("The key file could not be opened.");
-            return new ManualCredential(username, new SecretValue("")) { Key = key, KeyIsUnprotected = open, Identity = username, Source = "key file" };
+            return new ManualCredential(username, new SecretValue("")) { Key = key, KeyIsUnprotected = open, By = new SignedIn(username, $"{username} (key file)", typedName) };
         }
         catch
         {
@@ -409,7 +412,7 @@ public sealed class LoginService
         var typed = _dialogs.PromptCredential("Sign in", $"Credentials for {target}. Not saved.{added}", prefill, usernameEditable: true);
         if (typed == null || LockedDuringPrompt(generation, typed)) return null;
         var (user, typedDomain) = allowDomain ? SplitLogin(typed.Username, domain) : (typed.Username.Trim(), null);
-        return new SignInResult(user, typedDomain, typed.Password, "typed credentials");
+        return new SignInResult(user, typedDomain, typed.Password, "typed credentials", Typed: true);
     }
 
     // A lock (idle, Windows lock) while the modal prompt was open must win: drop what was typed.

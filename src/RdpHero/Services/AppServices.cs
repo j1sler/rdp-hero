@@ -62,11 +62,8 @@ public sealed record ManualCredential(string Username, SecretValue Password) : I
     /// <summary>SSH: sign in with this key; <see cref="Password"/> is empty and not sent.</summary>
     public Renci.SshNet.PrivateKeyFile? Key { get; init; }
 
-    /// <summary>See <see cref="SignInResult.Identity"/>.</summary>
-    public string Identity { get; init; } = "";
-
-    /// <summary>See <see cref="SignInResult"/>.</summary>
-    public string Source { get; init; } = "";
+    /// <summary>See <see cref="SignInResult.By"/>.</summary>
+    public SignedIn By { get; init; } = new("", Username, Typed: true);
 
     /// <summary>The key file has no passphrase.</summary>
     public bool KeyIsUnprotected { get; init; }

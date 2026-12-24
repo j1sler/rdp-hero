@@ -398,7 +398,8 @@ public sealed class RdpEnforcementTests
                 PumpUntil(() => vault.Server.SecretCount == 1 && !vault.Services.IsSigningIn); // the first attempt failed: the port is closed
                 string failed = Status();
                 Assert.DoesNotContain("answers again", failed);
-                reconnector.SessionStarted("someone else"); // as if it had worked, as someone else
+                string key = FolderDefaults.AttemptKey(vault.Services.Effective(connection), vault.Services.Config);
+                reconnector.SessionStarted(key, new SignedIn("x", "someone else")); // as if it had worked, as someone else
                 reconnector.ConnectionLost("127.0.0.1", 1);
                 PumpUntil(() => Status().Contains("answers again"));
                 Assert.Equal(2, vault.Server.SecretCount); // it looked, and sent nothing
@@ -407,7 +408,7 @@ public sealed class RdpEnforcementTests
                 var button = view is RdpHero.Views.RdpSessionView tab ? tab.ConnectButton : ((RdpHero.Views.SshSessionView)view).Retry;
                 button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 PumpUntil(() => Status() == "Sign-in cancelled");
-                Assert.Contains("signed in as someone else", vault.Dialogs.LastConfirmMessage);
+                Assert.Contains("Before: someone else", vault.Dialogs.LastConfirmMessage);
             }
             finally
             {

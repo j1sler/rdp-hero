@@ -12,8 +12,8 @@
   toolbar, the settings or the connection editor. An answer given after the lock no longer counts.
 - Your Yes to sending the default account to a server counts for the username, domain and Passbolt entry it had when the question opened. Those
   count, also when the account is changed or replaced meanwhile. A password typed for a saved account goes out under the name the prompt showed.
-- Reconnecting by itself no longer switches to another username or Passbolt entry, for example because a better match appeared. It waits,
-  and when you connect it shows the other sign-in and asks.
+- Reconnecting by itself no longer switches to another username or Passbolt entry, for example because a better match appeared. It waits.
+  When you connect yourself, it shows the sign-in of your last session and the new one, and asks.
 - A network failure during an RDP sign-in no longer makes RDP Hero forget the password you typed or the Passbolt entry you picked.
 - When a connection has a domain, the sign-in prompt says that it is added to a username without one.
 - Several tabs that need Passbolt at the same time wait for one unlock instead of each asking.

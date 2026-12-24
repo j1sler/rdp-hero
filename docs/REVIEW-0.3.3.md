@@ -1,7 +1,7 @@
 # What review found before 0.3.3
 
 GPT 6.2 Sol reviewed the changes for 0.3.3, and the last fixes of 0.3.2 that nobody had reviewed again. Then it reviewed the
-fixes, twice. It worked read-only and ran nothing. Every finding was checked in the code first. The author ran each test named below also
+fixes, three times. It worked read-only and ran nothing. Every finding was checked in the code first. The author ran each test named below also
 without its fix, to see that it fails.
 
 ## First round
@@ -32,10 +32,18 @@ The idle lock and the Windows lock close open questions with No, so in normal us
 | Found | Fixed | Test |
 |---|---|---|
 | Medium: a lock during the notice "Save failed" was not noticed, and the unlock went on after it. | The unlock belongs to the time before the lock, whatever happens in between. | `ALockDuringTheNoticeOfAFailedSaveStopsTheUnlock` |
-| Medium, since 0.1.0: a Yes to the default account also counted when the account was changed or replaced while the question was open. | It is asked again. | `PassboltStaysOpenForWhatTheSignInReallyUsed` |
-| Medium: after a lock, other tabs waited until someone closed the window of the first one. | They end at once. | `ALockEndsTheOthersAtOnce` |
+| Medium, since 0.1.0: a Yes to the default account also counted when the account was changed or replaced while the question was open. | See the fourth round. | `AYesSendsWhatTheQuestionShowed` |
+| Medium: after a lock, other tabs waited until someone closed the window of the first one. | They no longer wait for that window. | `ALockEndsTheOthersAtOnce` |
 | Low: a tab closed during its passphrase prompt answered for the others. | It does not. | `ACallerThatGivesUpDoesNotAnswerForTheOthers`, `APromptClosedByTheLockIsNotReported` |
-| Found while fixing: a password typed for a saved account went out under a new username when the account was edited meanwhile. | It is dropped. | `APasswordTypedForAnAccountThatChangesIsDropped` |
+| Found while fixing: a password typed for a saved account went out under a new username when the account was edited meanwhile. | See the fourth round. | `ATypedPasswordStaysWithTheNameThePromptShowed` |
+
+## Fourth round, about the third
+
+| Found | Fixed | Test |
+|---|---|---|
+| Medium: the account was compared again after the question, but not after the notice of a failed save that can follow it. | A sign-in now takes a copy of the account at its start and uses nothing else. What the question or prompt showed is what is sent. | `AYesSendsWhatTheQuestionShowed` |
+| Medium: a password typed for an account that was removed meanwhile was still kept in memory for it. | It is used once and not kept. | `ATypedPasswordStaysWithTheNameThePromptShowed` |
+| Low: wording. | Reworded. | |
 
 ## Not changed, on purpose
 
@@ -43,12 +51,15 @@ The idle lock and the Windows lock close open questions with No, so in normal us
 
 - **Limits that Windows splits into several entries would be reported as missing.** Nothing is known to do that. It would be one warning
   too many, not one too few.
-- **When both start variables are already set on a PC, RDP Hero does not start a second time.** Windows then made the process without
-  the limits, and RDP Hero says so.
+- **When both start variables are already set on a PC, RDP Hero does not start a second time.** It then only knows what it reads back:
+  the limits are missing unless something else set them, and RDP Hero says so.
+- **The server key that the user confirmed is saved also when RDP Hero locks right after the unlock.** It is no secret, and the answer was
+  given before the lock.
 
 ## What was not tested
 
 - Security products that interfere, and RDP Hero in a debugger.
-- When Passbolt locks after a sign-in that succeeds: the new tests end theirs with Disconnect, which takes the same path.
+- When Passbolt locks after a sign-in that succeeds: the new tests end theirs with Disconnect.
+- Several tabs that wait for one unlock, with real windows. The tests use simulated ones.
 - The look of the new bar on a real screen: its text, size and what it offers screen readers are checked by a test.
 - Everything that [0.3.2](REVIEW-0.3.2.md#what-was-not-tested) lists.

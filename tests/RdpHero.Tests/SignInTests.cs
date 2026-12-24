@@ -128,21 +128,69 @@ public sealed class LoginServiceTests : IDisposable
     private Task<SignInResult?> SignIn(RdpConnection connection) =>
         _services.Login.GetRdpSignInAsync(connection, _ => { }, CancellationToken.None);
 
-    /// <summary>Typed for one user, then the account becomes another one: that password must not go out under the new name.</summary>
-    [Fact]
-    public async Task APasswordTypedForAnAccountThatChangesIsDropped()
+    /// <summary>
+    /// Typed for one user while the account becomes another one or goes away: it goes out under the name the prompt showed, and is
+    /// not kept for the account.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ATypedPasswordStaysWithTheNameThePromptShowed(bool removed)
     {
         var account = new CredentialAccount { Username = "alice", Domain = "CORP" };
         _config.Accounts.Add(account);
         var rdp = new RdpConnection { Name = "srv01", Host = "srv01" };
         rdp.SetSignIn(RdpSignIn.Account, account.Id);
         _dialogs.CredentialPassword = "pw";
-        _dialogs.OnPrompt = () => account.Username = "bob";
-        Assert.Contains("was changed", (await Assert.ThrowsAsync<InvalidOperationException>(() => SignIn(rdp))).Message);
+        _dialogs.OnPrompt = () => { if (removed) _config.Accounts.Remove(account); else account.Username = "bob"; };
+        var first = await SignIn(rdp);
+        first!.Password.Dispose();
+        Assert.Equal((@"CORP\alice", @"CORP\alice"), (first.LoginName, _dialogs.CredentialPrompts[0].Username));
         Assert.Null(_services.Credentials.TryGetPassword(account.Id));
+        if (removed) return;
         _dialogs.OnPrompt = null;
         using var password = (await SignIn(rdp))!.Password;
         Assert.Equal(@"CORP\bob", _dialogs.CredentialPrompts[^1].Username);
+    }
+
+    /// <summary>
+    /// A Yes counts for the account the question showed. It is edited or replaced while the question is open, or while the notice about a
+    /// failed save after it is.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task AYesSendsWhatTheQuestionShowed(bool atTheNotice, bool replaced)
+    {
+        var account = new CredentialAccount { Username = "alice", Domain = "CORP" };
+        _config.Accounts.Add(account);
+        _config.DefaultAccountId = account.Id;
+        _dialogs.ConfirmResponse = true;
+        _dialogs.CredentialPassword = "pw";
+        void Change()
+        {
+            if (!replaced) { account.Username = "bob"; account.PassboltResourceId = Guid.NewGuid().ToString(); return; }
+            var other = new CredentialAccount { Username = "bob", Domain = "CORP" };
+            _config.Accounts.Add(other);
+            _config.Accounts.Remove(account);
+            _config.DefaultAccountId = other.Id;
+        }
+        if (atTheNotice) _dialogs.OnNotice = Change; else _dialogs.OnConfirm = Change;
+        SignInResult? result;
+        using (atTheNotice ? new FileStream(_services.ConfigService.ConfigPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None) : null)
+            result = await SignIn(new RdpConnection { Name = "srv01", Host = "srv01" });
+        result!.Password.Dispose();
+        Assert.Contains(@"CORP\alice", _dialogs.LastConfirmMessage);
+        Assert.Equal((@"CORP\alice", @"CORP\alice"), (_dialogs.CredentialPrompts.Single().Username, result.LoginName));
+        Assert.Equal(atTheNotice ? 1 : 0, _dialogs.Notices.Count);
+
+        // The changed account was not what the user agreed to, so it is a new question.
+        (_dialogs.OnConfirm, _dialogs.OnNotice, _dialogs.ConfirmResponse) = (null, null, false);
+        (await SignIn(new RdpConnection { Name = "srv01", Host = "srv01" }))?.Password.Dispose();
+        Assert.Equal(2, _dialogs.ConfirmCount);
+        Assert.Contains(@"CORP\bob", _dialogs.LastConfirmMessage);
     }
 
     [Fact]

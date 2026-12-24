@@ -115,7 +115,7 @@ public sealed class LoginService
             case RdpSignIn.Account:
                 var account = _config.FindAccount(connection.AccountId) ?? throw new InvalidOperationException(
                     "The saved account for this connection was removed. Edit the connection to pick another one.");
-                return await FromAccount(account, status, ct, quiet, usesPassbolt);
+                return await FromAccount(Snapshot(account), status, ct, quiet, usesPassbolt);
             case RdpSignIn.Ask:
                 return Prompt(Describe(connection.Name, connection.Host, connection.Port), connection.Username, connection.Domain, quiet);
             case RdpSignIn.Automatic:
@@ -124,13 +124,13 @@ public sealed class LoginService
                 if (outcome.Match is { } match)
                     return await FromPassbolt(match.ResourceId, connection.Username ?? NullIfEmpty(match.Username),
                         connection.Domain, $"Passbolt: {match.Name}", status, ct, quiet, usesPassbolt);
-                while (_config.FindAccount(_config.DefaultAccountId) is { } fallback)
+                if (_config.FindAccount(_config.DefaultAccountId) is { } current)
                 {
+                    var fallback = Snapshot(current);
                     int generation = _cache.Generation;
-                    bool? allowed = AllowDefaultAccount(fallback, connection.Host, connection.Port, quiet);
+                    bool allowed = AllowDefaultAccount(fallback, connection.Host, connection.Port, quiet);
                     if (_cache.Generation != generation) return null;
-                    if (allowed == true) return await FromAccount(fallback, status, ct, quiet, usesPassbolt);
-                    if (allowed == false) break;
+                    if (allowed) return await FromAccount(fallback, status, ct, quiet, usesPassbolt);
                 }
                 return Prompt(Describe(connection.Name, connection.Host, connection.Port), connection.Username, connection.Domain, quiet);
             default:
@@ -141,13 +141,12 @@ public sealed class LoginService
     /// <summary>
     /// The default account was not chosen for this server, so its password only goes there after the
     /// user agreed once. The answer is remembered for this account, host and port, and only as long as the
-    /// account keeps its username, domain and Passbolt entry. Null when it did not keep them while the question was open: the
-    /// answer was about something else, so ask again.
+    /// account keeps its username, domain and Passbolt entry.
     /// </summary>
-    private bool? AllowDefaultAccount(CredentialAccount account, string host, int port, bool quiet)
+    private bool AllowDefaultAccount(AccountSnapshot account, string host, int port, bool quiet)
     {
         string server = $"{ResourceMatcher.NormalizeHost(host)}:{port}";
-        string entry = $"{AccountFingerprint(account)}@{server}";
+        string entry = $"{account.Fingerprint}@{server}";
         if (_config.DefaultAccountServers.Contains(entry, StringComparer.OrdinalIgnoreCase)) return true;
         AskOnlyIfAllowed(quiet);
         if (!_dialogs.Confirm("Use the default account?",
@@ -155,7 +154,6 @@ public sealed class LoginService
             "Its password is sent to this server. RDP Hero remembers a Yes for this server.\n\n" +
             "Choose No to type other credentials."))
             return false;
-        if (_config.FindAccount(_config.DefaultAccountId) != account || entry != $"{AccountFingerprint(account)}@{server}") return null;
         _config.DefaultAccountServers.Add(entry);
         _saveConfig?.Invoke();
         return true;
@@ -357,7 +355,21 @@ public sealed class LoginService
         return new SignInResult(user, userDomain, credential.Password, source);
     }
 
-    private async Task<SignInResult?> FromAccount(CredentialAccount account, Action<string> status, CancellationToken ct, bool quiet,
+    /// <summary>
+    /// A saved account as it was when its sign-in began. Accounts can be edited, replaced or removed while a question, a notice or a
+    /// prompt about them is open. What the user saw there is what is sent, so nothing after the first look reads the account again.
+    /// </summary>
+    private sealed record AccountSnapshot(Guid Id, string Username, string? Domain, string? PassboltResourceId, string LoginName, string DisplayName,
+        string Fingerprint);
+
+    private static AccountSnapshot Snapshot(CredentialAccount account) => new(account.Id, account.Username, account.Domain, account.PassboltResourceId,
+        account.LoginName, account.DisplayName, AccountFingerprint(account));
+
+    /// <summary>The typed password in memory belongs to what the account is now.</summary>
+    private bool IsCurrent(AccountSnapshot account) =>
+        _config.FindAccount(account.Id) is { } now && AccountFingerprint(now) == account.Fingerprint;
+
+    private async Task<SignInResult?> FromAccount(AccountSnapshot account, Action<string> status, CancellationToken ct, bool quiet,
         Action? usesPassbolt)
     {
         if (Guid.TryParse(account.PassboltResourceId, out _))
@@ -366,22 +378,16 @@ public sealed class LoginService
                 account.DisplayName, status, ct, quiet, usesPassbolt);
             return result;
         }
-        if (_cache.TryGetPassword(account.Id) is { } cached)
+        if (IsCurrent(account) && _cache.TryGetPassword(account.Id) is { } cached)
             return new SignInResult(account.Username, account.Domain, cached, account.DisplayName, account.Id);
         AskOnlyIfAllowed(quiet);
         int generation = _cache.Generation;
-        string asked = AccountFingerprint(account);
         var typed = _dialogs.PromptCredential("Sign in",
             $"Password for {account.LoginName}. RDP Hero keeps it in memory until it locks.",
             account.LoginName, usernameEditable: false);
         if (typed == null) return null;
         if (LockedDuringPrompt(generation, typed)) return null;
-        if (AccountFingerprint(account) != asked)
-        {
-            typed.Dispose(); // the password belongs to the old username
-            throw new InvalidOperationException("The saved account was changed while its password was asked for. Connect again.");
-        }
-        _cache.SetPassword(account.Id, typed.Password);
+        if (IsCurrent(account)) _cache.SetPassword(account.Id, typed.Password);
         return new SignInResult(account.Username, account.Domain, typed.Password, account.DisplayName, account.Id);
     }
 

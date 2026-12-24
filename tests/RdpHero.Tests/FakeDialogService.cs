@@ -83,7 +83,14 @@ internal sealed class FakeDialogService : IDialogService
         return Passphrase == null ? null : new SecretValue(Passphrase);
     }
 
-    public void Notice(string title, string message) => Notices.Add((title, message));
+    /// <summary>Runs while the fake notice is "open".</summary>
+    public Action? OnNotice { get; set; }
+
+    public void Notice(string title, string message)
+    {
+        Notices.Add((title, message));
+        OnNotice?.Invoke();
+    }
 
     public string? PickFile(string title, string filter)
     {

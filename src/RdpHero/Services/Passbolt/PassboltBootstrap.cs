@@ -39,42 +39,69 @@ public sealed class PassboltBootstrap
     internal string? ProtectionProblem { get; set; } = ProcessProtection.Describe(ProcessProtection.Gaps);
 
     private bool _riskAccepted;
-    private TaskCompletionSource<bool>? _asking;
 
     /// <summary>
     /// The keys are worth more than one password: they open every entry the account can see. So they are only loaded into a
     /// process without its full protection when the user wants that.
     /// </summary>
-    private async Task<bool> MayUnlockAsync(CancellationToken untilLocked)
+    private bool MayUnlock(Action stillWanted)
     {
         if (ProtectionProblem == null || _riskAccepted) return true;
-        // Other tabs go on while the question is open: one question, one answer for all of them.
-        if (_asking is { } open) return await open.Task;
-        var asking = _asking = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        bool yes = false;
-        try
-        {
-            yes = _dialogs.Confirm("Unlock Passbolt with less protection?",
-                $"{ProtectionProblem}\n\nUnlock Passbolt anyway? RDP Hero asks once until you close it.") && !untilLocked.IsCancellationRequested;
-            if (yes) _riskAccepted = true;
-            return yes;
-        }
-        finally
-        {
-            _asking = null;
-            asking.SetResult(yes);
-        }
+        bool yes = _dialogs.Confirm("Unlock Passbolt with less protection?",
+            $"{ProtectionProblem}\n\nUnlock Passbolt anyway? RDP Hero asks once until you close it.");
+        stillWanted();
+        return _riskAccepted = yes;
     }
+
+    // The unlock under way. Its result is null when only that caller gave up. Never faulted or cancelled.
+    private (Task<bool?> Result, CancellationToken UntilLocked)? _running;
 
     /// <summary>
     /// Ensures Passbolt is ready to serve credentials, guiding the user through
     /// any missing setup step. Returns true when the session is unlocked,
     /// false when setup failed or was cancelled (the reason is logged and shown), or when RDP Hero locked meanwhile:
     /// an answer given across a lock does not count.
+    ///
+    /// One at a time: other tabs go on while a question is open, and they wait for its result instead of asking the same again.
+    /// UI thread only.
     /// </summary>
     public async Task<bool> EnsureReadyAsync(CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var untilLocked = _session.UntilLocked;
+        while (!_session.IsUnlocked && _running is { } running)
+        {
+            bool? result = await running.Result.WaitAsync(ct);
+            if (untilLocked.IsCancellationRequested) return false;
+            // From before the last lock, it says nothing about this attempt.
+            if (result is { } known && running.UntilLocked == untilLocked) return known;
+        }
+        if (_session.IsUnlocked) return true;
+
+        var done = new TaskCompletionSource<bool?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _running = (done.Task, untilLocked);
+        bool? ready = false;
+        try
+        {
+            bool unlocked = await SetUpAndUnlockAsync(untilLocked, ct);
+            ready = unlocked;
+            return unlocked;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            ready = null;
+            throw;
+        }
+        finally
+        {
+            _running = null;
+            done.SetResult(ready);
+        }
+    }
+
+    private async Task<bool> SetUpAndUnlockAsync(CancellationToken untilLocked, CancellationToken ct)
+    {
+        // After everything that waits for the user: most callers pass no token, so only this notices a lock.
         void StillWanted()
         {
             ct.ThrowIfCancellationRequested();
@@ -82,18 +109,13 @@ public sealed class PassboltBootstrap
         }
         try
         {
-            if (!_session.IsUnlocked && !await MayUnlockAsync(untilLocked)) return false;
-            StillWanted();
+            if (!MayUnlock(StillWanted)) return false;
             EnsureServerUrlConfigured(StillWanted);
             EnsureUserIdConfigured(StillWanted);
             EnsureKeyImported(StillWanted);
-
-            if (!_session.IsUnlocked)
-            {
-                await _session.UnlockAsync(ct);
-                _saveConfig();
-            }
-
+            await _session.UnlockAsync(ct);
+            _saveConfig(); // the server key the user confirmed
+            StillWanted();
             return true;
         }
         catch (OperationCanceledException) when (untilLocked.IsCancellationRequested && !ct.IsCancellationRequested) { return false; }
@@ -123,6 +145,7 @@ public sealed class PassboltBootstrap
             if (!IsValidServerUrl(input))
             {
                 _dialogs.Notice("Passbolt", "Please enter a valid HTTPS URL, e.g. https://passbolt.example.com");
+                stillWanted();
                 continue;
             }
 
@@ -151,6 +174,7 @@ public sealed class PassboltBootstrap
             if (!Guid.TryParse(input, out _))
             {
                 _dialogs.Notice("Passbolt", "Enter your Passbolt user UUID.");
+                stillWanted();
                 continue;
             }
 
@@ -172,6 +196,7 @@ public sealed class PassboltBootstrap
             "RdpHero needs your Passbolt private key to fetch credentials.\n\n" +
             "Export it from the Passbolt web app (My Profile → Private Key) and select the file here. " +
             "The key is protected with Windows DPAPI and never leaves this user account in plaintext.");
+        stillWanted();
 
         while (true)
         {
@@ -196,6 +221,7 @@ public sealed class PassboltBootstrap
                 _dialogs.Notice(
                     "Passbolt private key",
                     "That file could not be read or is not a valid OpenPGP secret key.\n\nPlease try again.");
+                stillWanted();
                 continue;
             }
 

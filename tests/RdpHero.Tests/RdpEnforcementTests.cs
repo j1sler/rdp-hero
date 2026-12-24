@@ -252,13 +252,20 @@ public sealed class RdpEnforcementTests
         });
     }
 
-    /// <summary>The whole tab: the account loses its Passbolt entry after its password was fetched, before the server answers.</summary>
-    [Fact]
-    public async Task AnAccountEditedAfterTheFetchChangesNothing()
+    /// <summary>
+    /// The whole tab: what counts is where the password came from, not what the account says while the server is still
+    /// answering. The account gains or loses its Passbolt entry before or after the password is fetched.
+    /// </summary>
+    [Theory]
+    [InlineData(RdpSignIn.Account, true, null, false)] // removed after the fetch
+    [InlineData(RdpSignIn.Automatic, false, true, null)] // added while RDP Hero asks about the default account
+    [InlineData(RdpSignIn.Automatic, true, false, null)] // removed there: the password is typed
+    [InlineData(RdpSignIn.Automatic, false, null, true)] // added after the password was typed
+    public async Task PassboltStaysOpenForWhatTheSignInReallyUsed(RdpSignIn mode, bool atFirst, bool? atTheQuestion, bool? afterwards)
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
-        using var vault = new TestVault();
+        using var vault = new TestVault { Resources = [] };
         await vault.Services.Passbolt.UnlockAsync();
         try
         {
@@ -266,20 +273,29 @@ public sealed class RdpEnforcementTests
             {
                 var services = vault.Services;
                 services.Config.Ui.PassboltLock = PassboltLock.AfterEachConnection;
+                services.Config.Passbolt.KeyImported = mode != RdpSignIn.Automatic; // else the search alone would decide
                 services.RdpTrust.Check = new VerifiedServer();
-                var account = new CredentialAccount { Username = "alice", PassboltResourceId = TestVault.Entry };
+                var account = new CredentialAccount { Username = "alice" };
+                void Link(bool? linked) { if (linked is { } on) account.PassboltResourceId = on ? TestVault.Entry : null; }
+                Link(atFirst);
                 services.Config.Accounts.Add(account);
+                services.Config.DefaultAccountId = account.Id;
+                vault.Dialogs.CredentialPassword = "typed";
+                vault.Dialogs.OnConfirm = () => { Link(atTheQuestion); services.Config.Passbolt.KeyImported = true; };
                 var connection = new RdpConnection { Name = "srv01", Host = "127.0.0.1", Port = ((IPEndPoint)listener.LocalEndpoint).Port };
-                connection.SetSignIn(RdpSignIn.Account, account.Id);
+                connection.SetSignIn(mode, account.Id);
                 var view = new RdpHero.Views.RdpSessionView(connection, services);
                 var window = new Window { Content = view, ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
                 try
                 {
                     window.Show();
-                    PumpUntil(() => listener.Pending()); // the password was fetched, the control waits for the server
-                    Assert.Equal(1, vault.Server.SecretCount);
-                    account.PassboltResourceId = null;
-                    Assert.True(vault.IsOpenAfter(30));
+                    PumpUntil(() => listener.Pending()); // the password is there, the control waits for the server
+                    bool used = vault.Server.SecretCount == 1;
+                    Assert.Equal(atTheQuestion ?? atFirst, used);
+                    Assert.Equal(used ? 0 : 1, vault.Dialogs.CredentialPrompts.Count);
+                    Link(afterwards);
+                    // Used: it stays open for the sign-in, however long that takes. Not used: nothing holds it.
+                    Assert.Equal(used, vault.IsOpenAfter(30));
                     view.ConnectButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); // Disconnect
                     Assert.False(services.Passbolt.IsUnlocked);
                 }

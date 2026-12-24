@@ -81,8 +81,8 @@ limits hold from the first moment. The new process id that comes with it protect
 - Unlocking Passbolt asks first, with No as the default. A Yes counts until RDP Hero closes. Reconnecting by itself never opens that question.
 - Passwords you type and SSH key files work without another question.
 
-RDP Hero notices when Windows refuses a step, when the limits were not on its process from the start, and when they are missing right
-after it set them itself. It does not check them again later, and no bar does not mean that your PC is free of malware.
+RDP Hero looks twice, both times right after it starts: whether the new process already has the limits, and whether they are there after it
+set them once more itself. It cannot see what happened before the first look, and it does not look again later, and no bar does not mean that your PC is free of malware.
 
 **What it cannot stop**
 
@@ -123,8 +123,8 @@ change that. Have the Passbolt user removed or replaced, and change the password
 - In production RDP sessions, text you paste through the shared clipboard goes straight to the server. The question about line
   breaks exists for terminals only. Clipboard sharing is off unless you turn it on.
 - Managed strings, third-party libraries and native controls can keep copies of secrets in memory longer
-  than RDP Hero's own buffers. Windows' crash report is switched off since
-  0.3.2.
+  than RDP Hero's own buffers. Since 0.3.2, RDP Hero asks Windows not to make a crash report of it. Whether other dump settings of
+  a PC still make one was not tested.
 - `config.json` and exported connection lists contain hostnames, usernames and Passbolt ids in plain text (never
   passwords). Redact them before sharing.
 - Release builds are not code-signed yet.

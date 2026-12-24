@@ -76,8 +76,10 @@ public sealed class LoginService
     /// Returns null when the user cancels a prompt or RDP Hero locks meanwhile. With <paramref name="quiet"/> it
     /// throws <see cref="UserNeededException"/> instead of asking anything.
     /// </summary>
-    public Task<SignInResult?> GetRdpSignInAsync(RdpConnection connection, Action<string> status, CancellationToken ct, bool quiet = false) =>
-        UnlessLocked(ResolveRdpAsync(connection, status, ct, quiet), _cache.Generation);
+    /// <param name="usesPassbolt">Called when it turns to Passbolt, also for a search that finds nothing.</param>
+    public Task<SignInResult?> GetRdpSignInAsync(RdpConnection connection, Action<string> status, CancellationToken ct, bool quiet = false,
+        Action? usesPassbolt = null) =>
+        UnlessLocked(ResolveRdpAsync(connection, status, ct, quiet, usesPassbolt), _cache.Generation);
 
     private static void AskOnlyIfAllowed(bool quiet)
     {
@@ -85,8 +87,9 @@ public sealed class LoginService
     }
 
     /// <summary>Unlocking asks for the passphrase.</summary>
-    private Task<bool> UnlockAsync(bool quiet, CancellationToken ct)
+    private Task<bool> UnlockAsync(bool quiet, CancellationToken ct, Action? usesPassbolt)
     {
+        usesPassbolt?.Invoke();
         // Quiet: use the open session and stay out of the setup guide, which can ask for files and addresses.
         if (quiet) return _passbolt.IsUnlocked ? Task.FromResult(true) : throw new UserNeededException();
         return _bootstrap.EnsureReadyAsync(ct);
@@ -101,31 +104,32 @@ public sealed class LoginService
         return null;
     }
 
-    private async Task<SignInResult?> ResolveRdpAsync(RdpConnection connection, Action<string> status, CancellationToken ct, bool quiet)
+    private async Task<SignInResult?> ResolveRdpAsync(RdpConnection connection, Action<string> status, CancellationToken ct, bool quiet,
+        Action? usesPassbolt)
     {
         switch (connection.SignIn)
         {
             case RdpSignIn.Passbolt:
                 return await FromPassbolt(connection.PassboltResourceId!, connection.Username, connection.Domain,
-                    "Passbolt", status, ct, quiet);
+                    "Passbolt", status, ct, quiet, usesPassbolt);
             case RdpSignIn.Account:
                 var account = _config.FindAccount(connection.AccountId) ?? throw new InvalidOperationException(
                     "The saved account for this connection was removed. Edit the connection to pick another one.");
-                return await FromAccount(account, status, ct, quiet);
+                return await FromAccount(account, status, ct, quiet, usesPassbolt);
             case RdpSignIn.Ask:
                 return Prompt(Describe(connection.Name, connection.Host, connection.Port), connection.Username, connection.Domain, quiet);
             case RdpSignIn.Automatic:
-                var outcome = await FindMatchAsync(connection.Id, "rdp", connection.Host, connection.Port, connection.Name, status, ct, quiet);
+                var outcome = await FindMatchAsync(connection.Id, "rdp", connection.Host, connection.Port, connection.Name, status, ct, quiet, usesPassbolt);
                 if (outcome.Cancelled) return null;
                 if (outcome.Match is { } match)
                     return await FromPassbolt(match.ResourceId, connection.Username ?? NullIfEmpty(match.Username),
-                        connection.Domain, $"Passbolt: {match.Name}", status, ct, quiet);
+                        connection.Domain, $"Passbolt: {match.Name}", status, ct, quiet, usesPassbolt);
                 if (_config.FindAccount(_config.DefaultAccountId) is { } fallback)
                 {
                     int generation = _cache.Generation;
                     bool allowed = AllowDefaultAccount(fallback, connection.Host, connection.Port, quiet);
                     if (_cache.Generation != generation) return null;
-                    if (allowed) return await FromAccount(fallback, status, ct, quiet);
+                    if (allowed) return await FromAccount(fallback, status, ct, quiet, usesPassbolt);
                 }
                 return Prompt(Describe(connection.Name, connection.Host, connection.Port), connection.Username, connection.Domain, quiet);
             default:
@@ -305,12 +309,12 @@ public sealed class LoginService
     /// unlocked session. <see cref="MatchOutcome.Cancelled"/> means the user stopped the connection.
     /// </summary>
     public async Task<MatchOutcome> FindMatchAsync(Guid connectionId, string protocol, string host, int port, string? name,
-        Action<string> status, CancellationToken ct, bool quiet = false)
+        Action<string> status, CancellationToken ct, bool quiet = false, Action? usesPassbolt = null)
     {
         if (!PassboltConfigured) return MatchOutcome.None;
         status("Unlocking Passbolt...");
         int unlockGeneration = _cache.Generation;
-        if (!await UnlockAsync(quiet, ct))
+        if (!await UnlockAsync(quiet, ct, usesPassbolt))
         {
             // A lock closed the passphrase prompt: stop this attempt instead of falling back.
             return _cache.Generation != unlockGeneration ? MatchOutcome.Cancel : MatchOutcome.None;
@@ -339,10 +343,10 @@ public sealed class LoginService
     }
 
     private async Task<SignInResult> FromPassbolt(string resourceId, string? username, string? domain, string source,
-        Action<string> status, CancellationToken ct, bool quiet)
+        Action<string> status, CancellationToken ct, bool quiet, Action? usesPassbolt = null)
     {
         status("Unlocking Passbolt...");
-        if (!await UnlockAsync(quiet, ct)) throw new InvalidOperationException("Passbolt is locked.");
+        if (!await UnlockAsync(quiet, ct, usesPassbolt)) throw new InvalidOperationException("Passbolt is locked.");
         status("Fetching credential from Passbolt...");
         var credential = await _passbolt.GetCredentialAsync(resourceId, ct, username);
         // "LAB\labadmin" in Passbolt: send user and domain separately; a bare name takes the connection's domain.
@@ -350,12 +354,13 @@ public sealed class LoginService
         return new SignInResult(user, userDomain, credential.Password, source);
     }
 
-    private async Task<SignInResult?> FromAccount(CredentialAccount account, Action<string> status, CancellationToken ct, bool quiet)
+    private async Task<SignInResult?> FromAccount(CredentialAccount account, Action<string> status, CancellationToken ct, bool quiet,
+        Action? usesPassbolt)
     {
         if (Guid.TryParse(account.PassboltResourceId, out _))
         {
             var result = await FromPassbolt(account.PassboltResourceId!, account.Username, account.Domain,
-                account.DisplayName, status, ct, quiet);
+                account.DisplayName, status, ct, quiet, usesPassbolt);
             return result;
         }
         if (_cache.TryGetPassword(account.Id) is { } cached)

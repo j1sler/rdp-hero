@@ -154,25 +154,94 @@ public sealed class PassboltLockTests : IDisposable
         Assert.Equal(0, _vault.Dialogs.PassphrasePromptCount);
     }
 
+    /// <summary>Both tabs wait for one unlock: the question, the setup and the passphrase come once, whatever the answer is.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task TwoTabsShareOneQuestion(bool answer)
+    public async Task TwoTabsShareOneUnlock(bool answer)
     {
         Services.Bootstrap.ProtectionProblem = "Something is missing.";
-        Task<bool>? second = null;
+        string user = Guid.NewGuid().ToString();
+        Services.Config.Passbolt.UserId = null;
+        _vault.Dialogs.InputResponse = user;
         _vault.Dialogs.ConfirmResponse = answer;
-        bool started = false;
+        var others = new List<Task<bool>>();
+        void Another() { if (others.Count < 3) others.Add(Services.Bootstrap.EnsureReadyAsync()); }
+        _vault.Dialogs.OnConfirm = _vault.Dialogs.OnInput = _vault.Dialogs.OnPassphrase = Another;
+
+        Assert.Equal(answer, await Services.Bootstrap.EnsureReadyAsync());
+        Assert.NotEmpty(others);
+        Assert.All(await Task.WhenAll(others), ready => Assert.Equal(answer, ready));
+        Assert.Equal(1, _vault.Dialogs.ConfirmMessages.Count(m => m.StartsWith("Something is missing.", StringComparison.Ordinal)));
+        Assert.Equal((answer ? 1 : 0, answer ? 1 : 0), (_vault.Dialogs.InputPrompts.Count, _vault.Dialogs.PassphrasePromptCount));
+        Assert.Equal((answer, answer ? user : null), (Services.Passbolt.IsUnlocked, Services.Config.Passbolt.UserId));
+    }
+
+    /// <summary>
+    /// A question that a lock left behind belongs to the attempt before the lock. That one ends, and a new one asks again
+    /// instead of taking over the old answer. A tab passes a token, the toolbar does not.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ANewAttemptDoesNotTakeOverAnAnswerFromBeforeTheLock(bool cancelled)
+    {
+        Services.Bootstrap.ProtectionProblem = "Something is missing.";
+        using var old = new CancellationTokenSource();
+        Task<bool>? fresh = null;
         _vault.Dialogs.OnConfirm = () =>
         {
-            if (started) return;
-            started = true;
-            second = Services.Bootstrap.EnsureReadyAsync();
+            _vault.Dialogs.OnConfirm = null;
+            Services.LockAll();
+            if (cancelled) old.Cancel();
+            fresh = Services.Bootstrap.EnsureReadyAsync();
         };
-        Assert.Equal(answer, await Services.Bootstrap.EnsureReadyAsync());
-        Assert.Equal(answer, await second!);
-        Assert.Equal(1, _vault.Dialogs.ConfirmMessages.Count(m => m.StartsWith("Something is missing.", StringComparison.Ordinal)));
-        Assert.Equal(answer, Services.Passbolt.IsUnlocked);
+        var first = Services.Bootstrap.EnsureReadyAsync(old.Token);
+        if (cancelled) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        else Assert.False(await first);
+        Assert.True(await fresh!);
+        Assert.Equal(2, _vault.Dialogs.ConfirmMessages.Count(m => m.StartsWith("Something is missing.", StringComparison.Ordinal)));
+    }
+
+    /// <summary>One tab is closed while it asks. The other one still wants to connect.</summary>
+    [Fact]
+    public async Task ACallerThatGivesUpDoesNotAnswerForTheOthers()
+    {
+        using var closed = new CancellationTokenSource();
+        Task<bool>? other = null;
+        _vault.Dialogs.OnPassphrase = () =>
+        {
+            _vault.Dialogs.OnPassphrase = null;
+            other = Services.Bootstrap.EnsureReadyAsync();
+            closed.Cancel();
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Services.Bootstrap.EnsureReadyAsync(closed.Token));
+        Assert.True(await other!);
+        Assert.Equal(2, _vault.Dialogs.PassphrasePromptCount);
+    }
+
+    [Fact]
+    public async Task ALockDuringASetupNoticeOpensNothingElse()
+    {
+        Services.Config.Passbolt.KeyImported = false;
+        _vault.Dialogs.OnNotice = Services.LockAll;
+        Assert.False(await Services.Bootstrap.EnsureReadyAsync());
+        Assert.Equal((1, 0, 0), (_vault.Dialogs.Notices.Count, _vault.Dialogs.PickFileCount, _vault.Dialogs.PassphrasePromptCount));
+    }
+
+    /// <summary>The unlock succeeded, but RDP Hero locked before anyone could use it.</summary>
+    [Fact]
+    public async Task ALockRightAfterTheUnlockIsNotReady()
+    {
+        void LockOnce()
+        {
+            if (!Services.Passbolt.IsUnlocked) return;
+            Services.Passbolt.StateChanged -= LockOnce;
+            Services.LockAll();
+        }
+        Services.Passbolt.StateChanged += LockOnce;
+        Assert.False(await Services.Bootstrap.EnsureReadyAsync());
+        Assert.False(Services.Passbolt.IsUnlocked);
     }
 
     [Fact]

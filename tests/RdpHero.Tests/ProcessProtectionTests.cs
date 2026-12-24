@@ -34,6 +34,8 @@ internal static class ProtectionTarget
         string variable = (Environment.GetEnvironmentVariable(ProcessProtection.DiagnosticsVariable) ??
             Environment.GetEnvironmentVariable(ProcessProtection.StartedVariable)) ?? "none";
         Report($"ready {Environment.ProcessId} gaps={ProcessProtection.Gaps} variable={variable} args={string.Join('|', args.Skip(2))}");
+        if (args[0].StartsWith("crash", StringComparison.Ordinal) &&
+            !SpinWait.SpinUntil(() => File.Exists(args[1] + ".go"), TimeSpan.FromSeconds(30))) return 0; // the test needs a handle first
         if (args[0] == "crash") throw new InvalidOperationException("Crash on purpose, for a test.");
         if (args[0] == "crash-fast") Environment.FailFast("Crash on purpose, for a test.");
         if (args[0] == "crash-native") RaiseException(0xC0000005, 1, 0, 0);
@@ -153,16 +155,16 @@ public sealed class ProcessProtectionTests : IDisposable
     public void ACrashEndsTheProcessAtOnce(string mode)
     {
         int pid = Start(mode);
-        IntPtr handle = OpenProcess(Synchronize, false, pid);
-        int error = Marshal.GetLastWin32Error();
-        if (handle == IntPtr.Zero)
+        IntPtr handle = OpenProcess(Synchronize | QueryLimited, false, pid);
+        Assert.NotEqual(IntPtr.Zero, handle);
+        try
         {
-            Assert.Equal(87, error); // gone already: ERROR_INVALID_PARAMETER, not "access denied"
-            return;
+            File.WriteAllText(ReportFile + ".go", "");
+            Assert.Equal(0u, WaitForSingleObject(handle, 10_000));
+            Assert.True(GetExitCodeProcess(handle, out uint code));
+            Assert.True(code >= 0x80000000, $"it ended with {code:X}, not with a crash");
         }
-        uint result = WaitForSingleObject(handle, 10_000);
-        CloseHandle(handle);
-        Assert.Equal(0u, result);
+        finally { CloseHandle(handle); }
     }
 
     /// <summary>The first process ends without a log, so the second one has to know that something went wrong there.</summary>
@@ -340,6 +342,9 @@ public sealed class ProcessProtectionTests : IDisposable
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool GetExitCodeProcess(IntPtr process, out uint code);
 
     [DllImport("kernel32.dll")]
     private static extern bool TerminateProcess(IntPtr process, uint code);

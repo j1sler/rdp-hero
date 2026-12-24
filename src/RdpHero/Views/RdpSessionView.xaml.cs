@@ -132,14 +132,14 @@ public partial class RdpSessionView : UserControl, ISessionView
         var ct = attemptEnd.Token;
         bool starting = true, retry = false;
         SignInResult? signIn = null;
-        // Accounts can be edited during the certificate check. Once the sign-in is being fetched, it stays what it was.
-        bool? usesPassbolt = null;
+        // Accounts can be edited until the sign-in is there, so until then it is a guess. After that it is what happened.
+        bool usedPassbolt = false, resolved = false;
         _pendingSignIn = _services.BeginSignIn(() =>
         {
             if (starting) attemptEnd.Cancel();
             ReleaseHost();
             Status = LockedStatus;
-        }, () => usesPassbolt ?? _services.Login.MayUsePassbolt(profile));
+        }, () => usedPassbolt || (!resolved && _services.Login.MayUsePassbolt(profile)));
         try
         {
             Status = $"Checking the certificate of {profile.Host}...";
@@ -151,10 +151,10 @@ public partial class RdpSessionView : UserControl, ISessionView
 
             ct.ThrowIfCancellationRequested();
             bool windowsAuth = profile.RemoteCredentialGuard || profile.RestrictedAdmin;
-            usesPassbolt = _services.Login.MayUsePassbolt(profile);
             if (!windowsAuth)
             {
-                signIn = await _services.Login.GetRdpSignInAsync(profile, text => Status = text, ct, quiet);
+                signIn = await _services.Login.GetRdpSignInAsync(profile, text => Status = text, ct, quiet, () => usedPassbolt = true);
+                resolved = true;
                 if (signIn == null)
                 {
                     Status = "Sign-in cancelled";

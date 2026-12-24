@@ -6,12 +6,13 @@
 
 - When a step of the protection against other programs fails, RDP Hero now says so in a bar at the top of its window, with what is
   missing. Until now only the log had it. It also asks before it unlocks Passbolt then, once until you close it.
-- RDP Hero reads the limits on its process back from Windows, before and after it sets them. A security product that silently
-  drops them no longer goes unnoticed.
-- An unlock of Passbolt that waits at a question ends when RDP Hero locks, also one started from the toolbar, the settings or
-  the connection editor. An answer given across the lock no longer counts.
-- With **Lock Passbolt** after each connection, editing a saved account while its sign-in is under way no longer changes when Passbolt locks.
-- Windows' crash report is also off when RDP Hero runs in a debugger.
+- Right after it starts, RDP Hero reads the limits on its process back from Windows, before and after it sets them. If they are
+  missing at either look, it says so.
+- An unlock of Passbolt that waits for an answer ends when RDP Hero locks, also during the first setup and when it was started from the
+  toolbar, the settings or the connection editor. An answer given across the lock no longer counts.
+- Several tabs that need Passbolt at the same time wait for one unlock instead of each asking.
+- With **Lock Passbolt** set to lock sooner, what counts is whether a sign-in really used Passbolt, also when its saved account is edited meanwhile.
+- RDP Hero also asks Windows not to make a crash report when it runs in a debugger.
 
 ### Documentation
 

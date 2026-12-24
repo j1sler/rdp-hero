@@ -423,8 +423,22 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
 - **Change:** A bar in the window says when a step of the process protection failed, and unlocking Passbolt asks first then. The reviews
   also found older problems in signing in, which are fixed: a Yes that counted for a changed account, reconnecting with another
   Passbolt entry, an unlock that went on across a lock. CHANGELOG.md and `docs/REVIEW-0.3.3.md` list them.
-- **Evidence:** 344 of 344 tests pass without the lab. In the lab, 5 of 6 pass: RDP sign-in and lock, the certificate, a cut cable with reconnect, both SSH tests. The
+- **Evidence:** 345 of 345 tests pass without the lab. In the lab, 5 of 6 pass: RDP sign-in and lock, the certificate, a cut cable with reconnect, both SSH tests. The
   sixth needs a session with a screen; the released 0.3.2 fails it here in the same way.
 - **Review:** Six rounds by GPT 6.2 Sol, which also covered the last 0.3.2 fixes. The newest commit was reviewed as part of 0.4.
 - **Unverified:** The look of the bar on a real screen, Narrator, a security product that interferes, real Passbolt.
 - **Next:** Look at the bar once, run the sixth lab test with a screen, then the maintainer decides about the release.
+
+### 2026-12-24: 0.3.3 prepared for release
+
+- **Status:** Done on the branch `release/0.3.3`. Not pushed, tagged or released.
+- **Change:** The build script writes `SHA256SUMS.txt`. The build notes say that it needs a desktop and what CI leaves out. The changelog says
+  when a connect by hand does not ask. `docs/REVIEW-0.3.3.md` and SECURITY.md name two small gaps that stay until 0.4.0.
+- **Evidence:** 345 tests pass, the 6 lab tests were skipped. A trial build with `-SkipTests` made the setup and the zip as 0.3.3, and
+  `sha256sum -c` accepts both. It is not the release build; nothing was installed or started.
+- **Review:** A read-only check of the whole state by Claude Sonnet 5.5 found nothing that blocks the release. The open points it named are
+  the changes above. Sonnet is from the same model family as the author, so this does not replace the usual independent review.
+- **Unverified:** The changes of this entry were not reviewed. Installing 0.3.3, updating from 0.3.2 and uninstalling were not tried. What the entry
+  above lists is still open too.
+- **Next:** The maintainer looks at the bar, runs the sixth lab test with a screen, tries setup, update and uninstall, and gets a short review by
+  another model family. Then the date in CHANGELOG.md, a fresh build from the release commit, and publishing.

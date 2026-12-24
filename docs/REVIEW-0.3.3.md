@@ -52,7 +52,7 @@ The idle lock and the Windows lock close open questions with No, so in normal us
 | Medium, since 0.3.0: reconnecting by itself used another Passbolt entry when that one matched better by then. | It only repeats the user and entry that worked, otherwise it waits for the user. | `ReconnectingDoesNotSwitchToAnotherPassboltEntry`, `ATabReconnectsOnlyWithTheSignInItHad` |
 | Medium, since 0.1.0: the prompt did not say that the connection's domain is added to a bare username. | It does. | `ThePromptNamesTheDomainItAdds` |
 | Low: a refused sign-in with an old account could forget the new password of the changed one. | It no longer does. | `ATypedPasswordStaysWithTheNameThePromptShowed` |
-| Medium, about that fix: a click on Connect then used the other entry without saying so. | It shows both and asks, on every connect by hand. The reviews of 0.4 found that the first versions left out some of these connects. | the same two |
+| Medium, about that fix: a click on Connect then used the other entry without saying so. | On a connect by hand it shows both and asks, except when the user just typed the sign-in or the last session had none for that server. The reviews of 0.4 found that the first versions left out some of these connects. | the same two |
 | Medium, since 0.1.0: a network failure during an RDP sign-in counted as a refused password, which was then forgotten. | Only a refusal counts. | by code review; the codes are covered by `OnlyNetworkFailuresReconnect` |
 | Low: `SECURITY.md` left out that automatic sign-in uses a sure match without asking. | It says so. | |
 
@@ -66,6 +66,17 @@ The idle lock and the Windows lock close open questions with No, so in normal us
   the limits are missing unless something else set them, and RDP Hero says so.
 - **The server key that the user confirmed is saved also when RDP Hero locks right after the unlock.** It is no secret, and the answer was
   given before the lock.
+
+## Known gaps, to be fixed in 0.4.0
+
+An independent check on 2026-12-24 found two small gaps in the comparison with the last session. In both, the sign-in
+only goes to the server that the user chose.
+
+- **A changed key file with a typed username.** When an SSH connection has a key file but no username, RDP Hero asks for the username
+  each time. If the key file of the connection was changed since the last session, typing the username counts as typing the whole
+  sign-in, so the new key is used without the question. The key file is the one set in the connection.
+- **Connect when back in a tab that never connected.** There is no last session to compare with, so RDP Hero signs in with what the
+  connection and Passbolt give at that moment, without asking. It still opens no prompt and does not sign in after a lock.
 
 ## What was not tested
 

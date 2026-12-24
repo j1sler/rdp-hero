@@ -163,6 +163,8 @@ public partial class RdpSessionView : UserControl, ISessionView
             }
 
             ct.ThrowIfCancellationRequested();
+            string identity = signIn?.Identity ?? "";
+            if (quiet && !_reconnector.IsSameSignIn(identity)) throw new UserNeededException();
             if (quiet && !MayGoOn()) return;
             _live = new LiveServer(profile.Host, _services.EnvironmentOf(_profile));
             string who = signIn == null ? "your Windows sign-in" : $"{signIn.LoginName} ({signIn.Source})";
@@ -193,7 +195,7 @@ public partial class RdpSessionView : UserControl, ISessionView
                 if (_host != host) return;
                 _loggedIn = true;
                 if (_container != null) _container.Visibility = Visibility.Visible;
-                _reconnector.SessionStarted();
+                _reconnector.SessionStarted(identity);
                 EndSignIn();
                 UpdateButtons();
                 Status = $"Connected to {profile.Host} as {who}";

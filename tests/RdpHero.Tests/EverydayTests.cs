@@ -723,6 +723,43 @@ public sealed class ReconnectTests : IDisposable
         string Now() => FolderDefaults.AttemptKey(FolderDefaults.Resolve(rdp, [folder]), _config);
     }
 
+    /// <summary>
+    /// The user picked an entry that is not a sure match. While they are connected, Passbolt gets one that is. Reconnecting by itself
+    /// does not switch to it, for RDP and SSH.
+    /// </summary>
+    [Fact]
+    public async Task ReconnectingDoesNotSwitchToAnotherPassboltEntry()
+    {
+        const string other = "aaaaaaaa-0000-0000-0000-000000000002";
+        using var vault = new TestVault();
+        vault.Resources = [new { id = TestVault.Entry, name = "srv01 admin", username = "alice", uri = "" }];
+        vault.Dialogs.PickIndex = 0;
+        await vault.Services.Passbolt.UnlockAsync();
+        var rdp = new RdpConnection { Name = "srv01", Host = "srv01" };
+        var ssh = new SshConnection { Name = "srv01", Host = "srv01" };
+        async Task<string> Rdp(bool quiet = true) { var result = await vault.Services.Login.GetRdpSignInAsync(rdp, _ => { }, default, quiet); result!.Password.Dispose(); return result.Identity; }
+        async Task<string> Ssh(bool quiet = true) { using var result = await vault.Services.Login.GetSshCredentialAsync(ssh, _ => { }, default, quiet); return result!.Identity; }
+
+        using SessionReconnector forRdp = Create(), forSsh = Create();
+        forRdp.UserConnects();
+        forSsh.UserConnects();
+        Assert.True(forRdp.IsSameSignIn("anything")); // nothing to compare with yet
+        forRdp.SessionStarted(await Rdp(quiet: false));
+        forSsh.SessionStarted(await Ssh(quiet: false));
+        Assert.Equal(2, vault.Dialogs.PickCount);
+        Assert.True(forRdp.IsSameSignIn(await Rdp()) && forSsh.IsSameSignIn(await Ssh()));
+
+        vault.Resources =
+        [
+            .. vault.Resources,
+            new { id = other, name = "same user", username = "alice", uri = "rdp://srv01" }, new { id = other, name = "same user", username = "alice", uri = "ssh://srv01" },
+        ];
+        Assert.False(forRdp.IsSameSignIn(await Rdp()));
+        Assert.False(forSsh.IsSameSignIn(await Ssh()));
+        forRdp.UserConnects(); // the user looks at it again
+        Assert.True(forRdp.IsSameSignIn(await Rdp()));
+    }
+
     [Fact]
     public void StopsAfterAFewAttemptsUnlessASessionWasStable()
     {

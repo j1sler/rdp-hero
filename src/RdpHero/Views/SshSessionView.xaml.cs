@@ -21,7 +21,7 @@ public partial class SshSessionView : UserControl, ISessionView
     private CancellationTokenSource? _signIn;
     private readonly CancellationTokenSource _closed = new();
     private (int Cols, int Rows) _size;
-    private readonly SessionReconnector _reconnector;
+    internal readonly SessionReconnector _reconnector;
     private string? _started; // what the user last connected to, and as whom
     private LiveServer? _live;
 
@@ -150,6 +150,7 @@ public partial class SshSessionView : UserControl, ISessionView
             bool unprotectedKey = credential.KeyIsUnprotected;
             if (_cleanupDone) return;
             signIn.Token.ThrowIfCancellationRequested();
+            if (quiet && !_reconnector.IsSameSignIn(credential.Identity)) throw new UserNeededException();
             if (quiet && !MayGoOn()) return;
             _live = new LiveServer(profile.Host, _services.EnvironmentOf(_connection));
 
@@ -178,7 +179,7 @@ public partial class SshSessionView : UserControl, ISessionView
             StatusText.Text = $"Connecting to {profile.Host}:{profile.Port}...";
             var (cols, rows) = _size;
             await Task.Run(() => session.Connect(credential, (uint)cols, (uint)rows, signIn.Token));
-            _reconnector.SessionStarted();
+            _reconnector.SessionStarted(credential.Identity);
         }
         catch (UserNeededException)
         {

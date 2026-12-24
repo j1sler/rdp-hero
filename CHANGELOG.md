@@ -10,8 +10,10 @@
   missing at either look, it says so.
 - An unlock of Passbolt that began before a lock can no longer finish after it, also during the first setup and when it was started from the
   toolbar, the settings or the connection editor. An answer given after the lock no longer counts.
-- Your Yes to sending the default account to a server counts for the account the question showed, and exactly that one is sent, also when the
-  account is changed or replaced meanwhile. The same goes for a password typed for a saved account.
+- Your Yes to sending the default account to a server counts for the username, domain and Passbolt entry it had when the question opened. Those
+  are used, also when the account is changed or replaced meanwhile. A password typed for a saved account goes out under the name the prompt showed.
+- Reconnecting by itself no longer switches to another Passbolt entry when a better match appears. It waits for you instead.
+- When a connection has a domain, the sign-in prompt says that it is added to a username without one.
 - Several tabs that need Passbolt at the same time wait for one unlock instead of each asking.
 - With **Lock Passbolt** set to lock sooner, what counts is whether a sign-in turned to Passbolt, also when its saved account is edited meanwhile.
 - RDP Hero also asks Windows not to make a crash report when it runs in a debugger.

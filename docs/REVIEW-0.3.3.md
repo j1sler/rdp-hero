@@ -1,7 +1,7 @@
 # What review found before 0.3.3
 
 GPT 6.2 Sol reviewed the changes for 0.3.3, and the last fixes of 0.3.2 that nobody had reviewed again. Then it reviewed the
-fixes, three times. It worked read-only and ran nothing. Every finding was checked in the code first. The author ran each test named below also
+fixes, four times. It worked read-only and ran nothing. Every finding was checked in the code first. The author ran each test named below also
 without its fix, to see that it fails.
 
 ## First round
@@ -41,9 +41,18 @@ The idle lock and the Windows lock close open questions with No, so in normal us
 
 | Found | Fixed | Test |
 |---|---|---|
-| Medium: the account was compared again after the question, but not after the notice of a failed save that can follow it. | A sign-in now takes a copy of the account at its start and uses nothing else. What the question or prompt showed is what is sent. | `AYesSendsWhatTheQuestionShowed` |
+| Medium: the account was compared again after the question, but not after the notice of a failed save that can follow it. | A sign-in now copies the account's username, domain and Passbolt entry when it turns to it, and uses that copy. Only the typed password in memory still depends on what the account is now. | `AYesSendsWhatTheQuestionShowed` |
 | Medium: a password typed for an account that was removed meanwhile was still kept in memory for it. | It is used once and not kept. | `ATypedPasswordStaysWithTheNameThePromptShowed` |
 | Low: wording. | Reworded. | |
+
+## Fifth round, about the fourth
+
+| Found | Fixed | Test |
+|---|---|---|
+| Medium, since 0.3.0: reconnecting by itself used another Passbolt entry when that one matched better by then. | It only repeats the user and entry that worked, otherwise it waits for the user. | `ReconnectingDoesNotSwitchToAnotherPassboltEntry`, `ATabReconnectsOnlyWithTheSignInItHad` |
+| Medium, since 0.1.0: the prompt did not say that the connection's domain is added to a bare username. | It does. | `ThePromptNamesTheDomainItAdds` |
+| Low: a refused sign-in with an old account could forget the new password of the changed one. | It no longer does. | `ATypedPasswordStaysWithTheNameThePromptShowed` |
+| Low: `SECURITY.md` left out that automatic sign-in uses a sure match without asking. | It says so. | |
 
 ## Not changed, on purpose
 

@@ -25,6 +25,7 @@ public sealed class SessionReconnector(AppServices services, string server, Acti
     private int _attempts;
     private int _lockCount = services.Credentials.Generation; // when the user last connected here
     private bool _byHand;
+    private string? _signedInWith;
 
     /// <summary>Replaceable for tests.</summary>
     internal Func<string, int, CancellationToken, Task<bool>> Knock { get; set; } = KnockAsync;
@@ -43,6 +44,7 @@ public sealed class SessionReconnector(AppServices services, string server, Acti
     {
         Stop();
         _lockCount = services.Credentials.Generation;
+        _signedInWith = null;
     }
 
     /// <summary>True once RDP Hero locked after the user last connected here.</summary>
@@ -51,11 +53,19 @@ public sealed class SessionReconnector(AppServices services, string server, Acti
     /// <summary>Still allowed to sign in without the user? Ask again right before anything is sent.</summary>
     public bool MaySignIn => !LockedSince && (_byHand || services.Config.Ui.AutoReconnect);
 
-    public void SessionStarted()
+    /// <param name="identity">See <see cref="SignInResult.Identity"/>.</param>
+    public void SessionStarted(string identity = "")
     {
         _connectedAt = Now();
         _byHand = false;
+        _signedInWith = identity;
     }
+
+    /// <summary>
+    /// Passbolt can offer another entry for the same server than it did when the user connected. Without the user, only the
+    /// sign-in that worked before goes out again. True when there was none since the user last connected.
+    /// </summary>
+    public bool IsSameSignIn(string identity) => _signedInWith == null || _signedInWith == identity;
 
     /// <summary>Call when the user disconnects or stops waiting.</summary>
     public void Stop()

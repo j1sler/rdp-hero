@@ -372,6 +372,45 @@ public sealed class RdpEnforcementTests
         });
     }
 
+    /// <summary>The whole tab, RDP and SSH: the connection breaks off, and by then the sign-in would be another one than before.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ATabReconnectsOnlyWithTheSignInItHad(bool rdp)
+    {
+        using var vault = new TestVault();
+        await vault.Services.Passbolt.UnlockAsync();
+        await WindowsDesktop.OnControlThread(() =>
+        {
+            vault.Services.RdpTrust.Check = new VerifiedServer();
+            CredentialConnection connection = rdp ? new RdpConnection { Name = "srv01", Host = "127.0.0.1", Port = 1 }
+                : new SshConnection { Name = "srv01", Host = "127.0.0.1", Port = 1 };
+            connection.PassboltResourceId = TestVault.Entry;
+            var view = RdpHero.Views.SessionViewFactory.Create(connection, vault.Services);
+            var reconnector = view is RdpHero.Views.RdpSessionView r ? r._reconnector : ((RdpHero.Views.SshSessionView)view)._reconnector;
+            string Status() => view is RdpHero.Views.RdpSessionView v ? v.StatusText.Text : ((RdpHero.Views.SshSessionView)view).StatusText.Text;
+            reconnector.Knock = (_, _, _) => Task.FromResult(true);
+            reconnector.Delay = (_, _) => Task.CompletedTask;
+            var window = new Window { Content = view, ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
+            try
+            {
+                window.Show();
+                PumpUntil(() => vault.Server.SecretCount == 1 && !vault.Services.IsSigningIn); // the first attempt failed: the port is closed
+                string failed = Status();
+                Assert.DoesNotContain("answers again", failed);
+                reconnector.SessionStarted("someone else"); // as if it had worked, as someone else
+                reconnector.ConnectionLost("127.0.0.1", 1);
+                PumpUntil(() => Status().Contains("answers again"));
+                Assert.Equal(2, vault.Server.SecretCount); // it looked, and sent nothing
+            }
+            finally
+            {
+                ((RdpHero.Views.ISessionView)view).Cleanup();
+                window.Close();
+            }
+        });
+    }
+
     private static void PumpUntil(Func<bool> done)
     {
         var frame = new DispatcherFrame();

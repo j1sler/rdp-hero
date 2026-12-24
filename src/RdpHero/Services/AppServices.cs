@@ -62,6 +62,9 @@ public sealed record ManualCredential(string Username, SecretValue Password) : I
     /// <summary>SSH: sign in with this key; <see cref="Password"/> is empty and not sent.</summary>
     public Renci.SshNet.PrivateKeyFile? Key { get; init; }
 
+    /// <summary>See <see cref="SignInResult.Identity"/>.</summary>
+    public string Identity { get; init; } = "";
+
     /// <summary>The key file has no passphrase.</summary>
     public bool KeyIsUnprotected { get; init; }
 
@@ -163,6 +166,9 @@ public sealed class AppServices
     /// True while any secret is held: an unlocked Passbolt session, typed passwords or a sign-in under way.
     /// </summary>
     public bool HoldsSecrets => Passbolt.HasActiveSession || !Credentials.IsEmpty || _signIns.Count > 0;
+
+    /// <summary>For tests: a sign-in is under way.</summary>
+    internal bool IsSigningIn => _signIns.Count > 0;
 
     private readonly List<PendingSignIn> _signIns = [];
 

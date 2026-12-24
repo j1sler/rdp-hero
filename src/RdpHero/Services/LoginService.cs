@@ -8,8 +8,12 @@ namespace RdpHero.Services;
 /// <summary>A resolved sign-in. The caller owns <see cref="Password"/> and must dispose it.</summary>
 /// <param name="Source">Human-readable origin for the status line, e.g. "Passbolt: srv01".</param>
 /// <param name="AccountId">Saved account whose typed password was used (forgotten if sign-in fails).</param>
-public sealed record SignInResult(string Username, string? Domain, SecretValue Password, string Source, Guid? AccountId = null)
+/// <param name="ResourceId">Passbolt entry the password came from.</param>
+public sealed record SignInResult(string Username, string? Domain, SecretValue Password, string Source, Guid? AccountId = null, string? ResourceId = null)
 {
+    /// <summary>Who signs in and where the password comes from, see <see cref="SessionReconnector.IsSameSignIn"/>.</summary>
+    public string Identity => $"{LoginName}\n{ResourceId}";
+
     public string LoginName => string.IsNullOrEmpty(Domain) ? Username : $"{Domain}\\{Username}";
 }
 
@@ -220,7 +224,7 @@ public sealed class LoginService
         }
         var result = await UnlessLocked(ResolveSshAsync(connection, status, ct, quiet), generation);
         // SSH takes "DOMAIN\user" as one name (Windows OpenSSH accepts it); keep the domain if there is one.
-        return result == null ? null : new ManualCredential(result.LoginName, result.Password);
+        return result == null ? null : new ManualCredential(result.LoginName, result.Password) { Identity = result.Identity };
     }
 
     /// <summary>
@@ -264,7 +268,7 @@ public sealed class LoginService
                 key = await Task.Run(() => Ssh.SshKeyFile.Open(path, typed), ct);
             }
             if (key == null) throw new Ssh.SshKeyException("The key file could not be opened.");
-            return new ManualCredential(username, new SecretValue("")) { Key = key, KeyIsUnprotected = open };
+            return new ManualCredential(username, new SecretValue("")) { Key = key, KeyIsUnprotected = open, Identity = username };
         }
         catch
         {
@@ -352,7 +356,7 @@ public sealed class LoginService
         var credential = await _passbolt.GetCredentialAsync(resourceId, ct, username);
         // "LAB\labadmin" in Passbolt: send user and domain separately; a bare name takes the connection's domain.
         var (user, userDomain) = SplitLogin(credential.Username, domain);
-        return new SignInResult(user, userDomain, credential.Password, source);
+        return new SignInResult(user, userDomain, credential.Password, source, ResourceId: CanonicalId(resourceId));
     }
 
     /// <summary>
@@ -387,8 +391,9 @@ public sealed class LoginService
             account.LoginName, usernameEditable: false);
         if (typed == null) return null;
         if (LockedDuringPrompt(generation, typed)) return null;
-        if (IsCurrent(account)) _cache.SetPassword(account.Id, typed.Password);
-        return new SignInResult(account.Username, account.Domain, typed.Password, account.DisplayName, account.Id);
+        bool current = IsCurrent(account);
+        if (current) _cache.SetPassword(account.Id, typed.Password);
+        return new SignInResult(account.Username, account.Domain, typed.Password, account.DisplayName, current ? account.Id : null);
     }
 
     // The name alone can say anything, above all in an imported list: always show where the password goes.
@@ -400,7 +405,8 @@ public sealed class LoginService
         AskOnlyIfAllowed(quiet);
         string prefill = string.IsNullOrEmpty(domain) || string.IsNullOrEmpty(username) ? username ?? "" : $"{domain}\\{username}";
         int generation = _cache.Generation;
-        var typed = _dialogs.PromptCredential("Sign in", $"Credentials for {target}. Not saved.", prefill, usernameEditable: true);
+        string added = allowDomain && !string.IsNullOrWhiteSpace(domain) ? $" A username without a domain is sent as {domain}\\username." : "";
+        var typed = _dialogs.PromptCredential("Sign in", $"Credentials for {target}. Not saved.{added}", prefill, usernameEditable: true);
         if (typed == null || LockedDuringPrompt(generation, typed)) return null;
         var (user, typedDomain) = allowDomain ? SplitLogin(typed.Username, domain) : (typed.Username.Trim(), null);
         return new SignInResult(user, typedDomain, typed.Password, "typed credentials");

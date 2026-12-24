@@ -145,12 +145,29 @@ public sealed class LoginServiceTests : IDisposable
         _dialogs.OnPrompt = () => { if (removed) _config.Accounts.Remove(account); else account.Username = "bob"; };
         var first = await SignIn(rdp);
         first!.Password.Dispose();
+        Assert.Null(first.AccountId); // a refusal must not make it forget a newer password
         Assert.Equal((@"CORP\alice", @"CORP\alice"), (first.LoginName, _dialogs.CredentialPrompts[0].Username));
         Assert.Null(_services.Credentials.TryGetPassword(account.Id));
         if (removed) return;
         _dialogs.OnPrompt = null;
         using var password = (await SignIn(rdp))!.Password;
         Assert.Equal(@"CORP\bob", _dialogs.CredentialPrompts[^1].Username);
+    }
+
+    /// <summary>The domain of the connection is added to a bare username, so the prompt has to say so.</summary>
+    [Fact]
+    public async Task ThePromptNamesTheDomainItAdds()
+    {
+        var rdp = new RdpConnection { Name = "srv01", Host = "srv01", Domain = "CORP" };
+        rdp.SetSignIn(RdpSignIn.Ask);
+        (_dialogs.CredentialUsername, _dialogs.CredentialPassword) = ("alice", "pw");
+        var result = await SignIn(rdp);
+        result!.Password.Dispose();
+        Assert.Equal(@"CORP\alice", result.LoginName);
+        Assert.Contains(@"sent as CORP\username", _dialogs.CredentialPrompts[0].Message);
+        rdp.Domain = null;
+        (await SignIn(rdp))!.Password.Dispose();
+        Assert.DoesNotContain("without a domain", _dialogs.CredentialPrompts[1].Message);
     }
 
     /// <summary>

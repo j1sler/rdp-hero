@@ -72,8 +72,17 @@ Passbolt private key, your organisation's metadata keys and the access token. Si
   without use. RDP Hero never locks Passbolt early during such a sign-in, open questions included. By default the keys stay until
   everything locks.
 
-This stops simple password stealers that read the memory of running programs. If a step fails, for example because a
-security product forbids it, RDP Hero still starts with less protection and writes a warning to its log.
+This stops simple password stealers that read the memory of running programs. The second start is needed for that: only then do the
+limits hold from the first moment. The new process id that comes with it protects nothing by itself.
+
+**When a step fails**, for example because a security product forbids it, RDP Hero still starts, but does not hide it:
+
+- A bar at the top of the window says what is missing for as long as RDP Hero runs. The log has a warning too.
+- Unlocking Passbolt asks first, with No as the default. A Yes counts until RDP Hero closes. Reconnecting by itself never gets past that question.
+- Passwords you type and SSH key files work without another question.
+
+RDP Hero notices when Windows refuses a step and when the limits on its process are missing right after it set them. It does not check
+them again later, and no bar does not mean that your PC is free of malware.
 
 **What it cannot stop**
 

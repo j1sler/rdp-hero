@@ -4,7 +4,7 @@
     <OutputType>WinExe</OutputType>
     <StartupObject>RdpHero.Program</StartupObject>
     <ApplicationIcon>Assets/RdpHero.ico</ApplicationIcon>
-    <Version>0.3.2</Version>
+    <Version>0.3.3</Version>
     <Product>RDP Hero</Product>
     <Company>RDP Hero contributors</Company>
     <Authors>RDP Hero contributors</Authors>

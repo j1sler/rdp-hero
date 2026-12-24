@@ -37,6 +37,23 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Exposed for the shell (window size persistence etc.).</summary>
     public AppConfig Config => _services.Config;
 
+    /// <summary>Shown above everything else for as long as RDP Hero runs without its full protection; null hides it.</summary>
+    public string? ProtectionProblem => _services.ProtectionProblem;
+
+    public bool HasProtectionProblem => ProtectionProblem != null;
+
+    [RelayCommand]
+    private void ExplainProtection()
+    {
+        const string page = "https://github.com/j1sler/rdp-hero/blob/main/SECURITY.md#malware-under-your-own-account";
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page) { UseShellExecute = true })?.Dispose(); }
+        catch (Exception ex)
+        {
+            _services.Log.Error("Opening a link failed", ex);
+            _services.Dialogs.Notice("RDP Hero", $"Could not open {page}");
+        }
+    }
+
     public string VaultLabel => _services.Passbolt.IsUnlocked ? "Lock Passbolt"
         : _services.Credentials.IsEmpty ? "Unlock Passbolt" : "Lock";
 

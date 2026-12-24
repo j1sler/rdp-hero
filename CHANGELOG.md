@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.3 (prototype) - not released yet
+
+### Security
+
+- When a step of the protection against other programs fails, RDP Hero now says so in a bar at the top of its window, with what is
+  missing. Until now only the log had it. It also asks before it unlocks Passbolt then, once until you close it.
+- After setting the limits on its process, RDP Hero reads them back from Windows. A security product that silently
+  drops them no longer goes unnoticed.
+
+### Documentation
+
+- SECURITY.md says which parts of the protection are checked and which are not. The process id that changes at start is only a side
+  effect of the restart; it protects nothing by itself.
+
 ## 0.3.2 (prototype) - 2026-12-22
 
 ### Security

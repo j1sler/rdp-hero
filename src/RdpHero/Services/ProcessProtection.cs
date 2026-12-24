@@ -6,6 +6,19 @@ using System.Security.Principal;
 
 namespace RdpHero.Services;
 
+/// <summary>What is missing from the protection against other programs of the same user.</summary>
+[Flags]
+public enum ProtectionGap
+{
+    None = 0,
+    /// <summary>The access list could not be set, or Windows does not report it as set.</summary>
+    Memory = 1,
+    /// <summary>The restart without .NET's diagnostics channel failed.</summary>
+    Diagnostics = 2,
+    /// <summary>Started from a debugger, which needs both ways in.</summary>
+    Debugger = 4,
+}
+
 /// <summary>
 /// Keeps other programs of the same user out of this process, before it holds any secret.
 ///
@@ -38,21 +51,42 @@ internal static class ProcessProtection
 
     private const uint NoCrashReport = 2; // SEM_NOGPFAULTERRORBOX
 
-    /// <summary>True when a step failed and the program runs with less protection.</summary>
-    public static bool Incomplete { get; private set; }
+    /// <summary>The steps that failed. The program runs anyway, says so in its window and asks before it unlocks Passbolt.</summary>
+    public static ProtectionGap Gaps { get; private set; }
+
+    /// <summary>For tests: steps that fail.</summary>
+    internal static ProtectionGap Fail { get; set; }
+
+    /// <summary>For the user: what is missing and what that means. Null when nothing is.</summary>
+    public static string? Describe(ProtectionGap gaps)
+    {
+        if (gaps == ProtectionGap.None) return null;
+        string what = gaps.HasFlag(ProtectionGap.Debugger) ? "RDP Hero was started from a debugger, so its protection against other programs is off."
+            : (gaps & (ProtectionGap.Memory | ProtectionGap.Diagnostics)) switch
+            {
+                ProtectionGap.Memory => "RDP Hero could not close its memory to other programs.",
+                ProtectionGap.Diagnostics => "RDP Hero could not turn off .NET's diagnostics channel.",
+                _ => "RDP Hero could not close its memory to other programs or turn off .NET's diagnostics channel.",
+            };
+        return what + " Other programs running under your account may be able to read passwords and Passbolt keys while it uses them.";
+    }
 
     /// <summary>Call first in Main. True when a protected copy took over: this process then has to end.</summary>
     public static bool HandOver()
     {
-        if (Debugger.IsAttached) return false; // it could not follow into the new process, and debugging would be off there
+        if (Debugger.IsAttached) // it could not follow into the new process, and debugging would be off there
+        {
+            Gaps = ProtectionGap.Debugger;
+            return false;
+        }
         // Also before starting the second process: this one holds a handle to it for a moment.
-        if (!Try(() => Restrict(GetCurrentProcess()))) Incomplete = true;
+        if (!Try(ProtectionGap.Memory, () => Restrict(GetCurrentProcess()))) Gaps |= ProtectionGap.Memory;
         string? started = Environment.GetEnvironmentVariable(StartedVariable);
-        if (started == StartedIncomplete) Incomplete = true;
+        if (started == StartedIncomplete) Gaps |= ProtectionGap.Memory;
         if (Environment.GetEnvironmentVariable(DiagnosticsVariable) != "0" || started is not (Started or StartedIncomplete))
         {
-            if (Try(StartAgain)) return true;
-            Incomplete = true;
+            if (Try(ProtectionGap.Diagnostics, StartAgain)) return true;
+            Gaps |= ProtectionGap.Diagnostics;
         }
         // Windows' crash report cannot get into the protected process: it would hang there after a crash, with everything still in
         // memory. A report could also contain secrets.
@@ -63,10 +97,11 @@ internal static class ProcessProtection
         return false;
     }
 
-    private static bool Try(Action step)
+    private static bool Try(ProtectionGap gap, Action step)
     {
         try
         {
+            if (Fail.HasFlag(gap)) return false;
             step();
             return true;
         }
@@ -90,8 +125,15 @@ internal static class ProcessProtection
     private static void Restrict(IntPtr process)
     {
         const uint dacl = 4;
-        if (!SetKernelObjectSecurity(process, dacl, Descriptor())) throw new Win32Exception();
+        byte[] wanted = Descriptor();
+        if (!SetKernelObjectSecurity(process, dacl, wanted)) throw new Win32Exception();
+        // Security products can intercept the call: only what Windows reports afterwards counts.
+        var found = new byte[4096]; // ours takes about 120 bytes
+        if (!GetKernelObjectSecurity(process, dacl, found, found.Length, out _)) throw new Win32Exception();
+        if (AccessList(found) != AccessList(wanted)) throw new InvalidOperationException("The access list did not take effect.");
     }
+
+    private static string AccessList(byte[] descriptor) => new RawSecurityDescriptor(descriptor, 0).GetSddlForm(AccessControlSections.Access);
 
     /// <summary>Same program, same command line, same window state. It cannot loop: the new process always has both variables.</summary>
     private static void StartAgain()
@@ -112,7 +154,7 @@ internal static class ProcessProtection
         try
         {
             Environment.SetEnvironmentVariable(DiagnosticsVariable, "0");
-            Environment.SetEnvironmentVariable(StartedVariable, Incomplete ? StartedIncomplete : Started);
+            Environment.SetEnvironmentVariable(StartedVariable, Gaps != ProtectionGap.None ? StartedIncomplete : Started);
             var security = new SecurityAttributes { Size = Marshal.SizeOf<SecurityAttributes>(), Descriptor = descriptor.AddrOfPinnedObject() };
             if (!CreateProcessW(Environment.ProcessPath!, commandLine, ref security, IntPtr.Zero, false, 0, IntPtr.Zero, null, ref startup, out var started))
                 throw new Win32Exception();
@@ -173,6 +215,9 @@ internal static class ProcessProtection
 
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool SetKernelObjectSecurity(IntPtr handle, uint information, byte[] descriptor);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool GetKernelObjectSecurity(IntPtr handle, uint information, byte[] descriptor, int length, out int needed);
 
     [DllImport("user32.dll")]
     private static extern bool AllowSetForegroundWindow(int processId);

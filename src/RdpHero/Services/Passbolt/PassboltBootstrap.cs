@@ -35,6 +35,23 @@ public sealed class PassboltBootstrap
         _keyStore = keyStore ?? new DpapiKeyStore();
     }
 
+    /// <summary>What other programs could get at, or null. Then unlocking takes a Yes, once until RDP Hero closes.</summary>
+    internal string? ProtectionProblem { get; set; } = ProcessProtection.Describe(ProcessProtection.Gaps);
+
+    private bool _riskAccepted;
+
+    /// <summary>
+    /// The keys are worth more than one password: they open every entry the account can see. So they are only loaded into a
+    /// process without its full protection when the user wants that.
+    /// </summary>
+    private bool MayUnlock()
+    {
+        if (ProtectionProblem == null || _riskAccepted) return true;
+        _riskAccepted = _dialogs.Confirm("Unlock Passbolt with less protection?",
+            $"{ProtectionProblem}\n\nUnlock Passbolt anyway? RDP Hero asks once until you close it.");
+        return _riskAccepted;
+    }
+
     /// <summary>
     /// Ensures Passbolt is ready to serve credentials, guiding the user through
     /// any missing setup step. Returns true when the session is unlocked,
@@ -42,6 +59,11 @@ public sealed class PassboltBootstrap
     /// </summary>
     public async Task<bool> EnsureReadyAsync(CancellationToken ct = default)
     {
+        if (!_session.IsUnlocked)
+        {
+            if (!MayUnlock()) return false;
+            ct.ThrowIfCancellationRequested(); // locked or closed while the question was open
+        }
         try
         {
             EnsureServerUrlConfigured();

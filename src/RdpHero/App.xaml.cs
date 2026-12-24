@@ -66,7 +66,8 @@ public partial class App : Application
         window.Show();
 
         _log.Info("RDP Hero started");
-        if (ProcessProtection.Incomplete) _log.Warn("The protection against other programs of this user is not complete.");
+        if (ProcessProtection.Gaps != ProtectionGap.None)
+            _log.Warn($"The protection against other programs of this user is not complete: {ProcessProtection.Gaps}.");
     }
 
     protected override void OnExit(ExitEventArgs e)

@@ -10,7 +10,7 @@ namespace RdpHero.Tests;
 
 /// <summary>
 /// The test program doubles as the program under attack: it starts like RDP Hero does, without its window or settings.
-/// Usage: RdpHero.Tests.exe protected|open|terminal|sessions|crash|crash-fast|crash-native report-file [anything]
+/// Usage: RdpHero.Tests.exe protected|fail-memory|fail-diagnostics|open|terminal|sessions|crash|crash-fast|crash-native report-file [anything]
 /// </summary>
 internal static class ProtectionTarget
 {
@@ -25,11 +25,15 @@ internal static class ProtectionTarget
             file.Write(System.Text.Encoding.UTF8.GetBytes(line + "\n"));
         }
 
+        ProcessProtection.Fail = args[0] switch
+        {
+            "fail-memory" => ProtectionGap.Memory, "fail-diagnostics" => ProtectionGap.Diagnostics, _ => ProtectionGap.None,
+        };
         Report($"start {Environment.ProcessId}");
         if (args[0] != "open" && ProcessProtection.HandOver()) return 0;
         string variable = (Environment.GetEnvironmentVariable(ProcessProtection.DiagnosticsVariable) ??
             Environment.GetEnvironmentVariable(ProcessProtection.StartedVariable)) ?? "none";
-        Report($"ready {Environment.ProcessId} incomplete={ProcessProtection.Incomplete} variable={variable} args={string.Join('|', args.Skip(2))}");
+        Report($"ready {Environment.ProcessId} gaps={ProcessProtection.Gaps} variable={variable} args={string.Join('|', args.Skip(2))}");
         if (args[0] == "crash") throw new InvalidOperationException("Crash on purpose, for a test.");
         if (args[0] == "crash-fast") Environment.FailFast("Crash on purpose, for a test.");
         if (args[0] == "crash-native") RaiseException(0xC0000005, 1, 0, 0);
@@ -119,7 +123,7 @@ public sealed class ProcessProtectionTests : IDisposable
 
         string[] lines = File.ReadAllLines(ReportFile);
         Assert.Equal(2, lines.Count(l => l.StartsWith("start "))); // the first process and its one copy
-        Assert.Equal($"ready {pid} incomplete=False variable=none args=two words|a\"quote|", lines[^1]);
+        Assert.Equal($"ready {pid} gaps=None variable=none args=two words|a\"quote|", lines[^1]);
         Assert.False(HasDiagnosticsPipe(pid));
     }
 
@@ -135,7 +139,7 @@ public sealed class ProcessProtectionTests : IDisposable
         _environment[name] = value;
         int pid = Start("protected");
         Assert.Equal(2, File.ReadAllLines(ReportFile).Count(l => l.StartsWith("start ")));
-        Assert.Contains("incomplete=False variable=none", File.ReadAllLines(ReportFile)[^1]);
+        Assert.Contains("gaps=None variable=none", File.ReadAllLines(ReportFile)[^1]);
         Assert.False(HasDiagnosticsPipe(pid));
     }
 
@@ -163,7 +167,30 @@ public sealed class ProcessProtectionTests : IDisposable
         _environment[ProcessProtection.DiagnosticsVariable] = "0";
         _environment[ProcessProtection.StartedVariable] = "incomplete";
         Start("protected");
-        Assert.Contains("incomplete=True variable=none", File.ReadAllLines(ReportFile)[^1]);
+        Assert.Contains("gaps=Memory variable=none", File.ReadAllLines(ReportFile)[^1]);
+    }
+
+    /// <summary>It still starts, once, and knows what is missing.</summary>
+    [Theory]
+    [InlineData("fail-memory", "Memory", 2, false)]
+    [InlineData("fail-diagnostics", "Diagnostics", 1, true)]
+    public void AFailedStepIsKnownByName(string mode, string gap, int processes, bool pipe)
+    {
+        int pid = Start(mode);
+        string[] lines = File.ReadAllLines(ReportFile);
+        Assert.Contains($"gaps={gap} variable=none", lines[^1]);
+        Assert.Equal(processes, lines.Count(l => l.StartsWith("start ")));
+        Assert.Equal(pipe, HasDiagnosticsPipe(pid));
+    }
+
+    [Fact]
+    public void EveryGapIsExplained()
+    {
+        Assert.Null(ProcessProtection.Describe(ProtectionGap.None));
+        var texts = new[] { ProtectionGap.Memory, ProtectionGap.Diagnostics, ProtectionGap.Memory | ProtectionGap.Diagnostics, ProtectionGap.Debugger }
+            .Select(ProcessProtection.Describe).ToList();
+        Assert.Equal(4, texts.Distinct().Count());
+        Assert.All(texts, text => Assert.Contains("Other programs running under your account", text));
     }
 
     /// <summary>For example when RDP Hero already runs as administrator and is started once more without.</summary>

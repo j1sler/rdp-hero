@@ -98,6 +98,45 @@ public sealed class PassboltLockTests : IDisposable
         Assert.False(_vault.IsOpenAfter(0.1));
     }
 
+    /// <summary>The keys are not loaded into a process other programs can read unless the user says so, once.</summary>
+    [Fact]
+    public async Task WithoutFullProtectionUnlockingTakesAYes()
+    {
+        Services.Bootstrap.ProtectionProblem = "Something is missing.";
+        _vault.Dialogs.ConfirmResponse = false;
+        Assert.False(await Services.Bootstrap.EnsureReadyAsync());
+        Assert.False(await Services.Bootstrap.EnsureReadyAsync()); // a No is not remembered
+        Assert.Equal((2, 0), (_vault.Dialogs.ConfirmCount, _vault.Dialogs.PassphrasePromptCount));
+        Assert.False(Services.Passbolt.IsUnlocked);
+        Assert.StartsWith("Something is missing.", _vault.Dialogs.LastConfirmMessage);
+
+        _vault.Dialogs.ConfirmResponse = true;
+        Assert.True(await Services.Bootstrap.EnsureReadyAsync());
+        Services.LockAll();
+        int asked = _vault.Dialogs.ConfirmCount; // this one and the server's fingerprint
+        Assert.True(await Services.Bootstrap.EnsureReadyAsync());
+        Assert.Equal(asked, _vault.Dialogs.ConfirmCount);
+    }
+
+    [Fact]
+    public async Task ALockDuringThatQuestionStopsTheUnlock()
+    {
+        Services.Bootstrap.ProtectionProblem = "Something is missing.";
+        using var attempt = new CancellationTokenSource();
+        _vault.Dialogs.OnConfirm = attempt.Cancel;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Services.Bootstrap.EnsureReadyAsync(attempt.Token));
+        Assert.Equal(0, _vault.Dialogs.PassphrasePromptCount);
+        Assert.False(Services.Passbolt.IsUnlocked);
+    }
+
+    [Fact]
+    public async Task ReconnectingByItselfNeverAsksThatQuestion()
+    {
+        Services.Bootstrap.ProtectionProblem = "Something is missing.";
+        await Assert.ThrowsAsync<UserNeededException>(() => Services.Login.GetSshCredentialAsync(Ssh, _ => { }, default, quiet: true));
+        Assert.Equal(0, _vault.Dialogs.ConfirmCount);
+    }
+
     [Fact]
     public async Task ByDefaultItLocksWithTheRest()
     {

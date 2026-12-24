@@ -68,6 +68,8 @@ The Windows prototype uses .NET 10, WPF-UI and a dark glass-inspired layout.
   everything it starts: tests of it have to switch it on first.
 - `new App()` runs `OnStartup` as soon as its dispatcher runs. Tests need `ResourcesOnly`, otherwise the real window opens with the
   real settings (they did that until 0.3.2).
+- `ProcessProtection.Gaps` names the steps that failed. `PassboltBootstrap.EnsureReadyAsync` asks before it unlocks then, so every
+  unlock has to go through it. A debugger counts as a gap. Tests make steps fail with `ProcessProtection.Fail`.
 - Tests start `RdpHero.Tests.exe` as the protected process (`ProtectionTarget`), never the real app with real settings.
 - `AppServices.LockPassboltIfDue` locks Passbolt alone. It must not touch `Credentials` or its `Generation`: those mean that RDP Hero
   locked. A sign-in (`BeginSignIn`) or `HoldPassbolt` holds it off; one without Passbolt or waiting for a server

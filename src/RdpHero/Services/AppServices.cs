@@ -115,6 +115,15 @@ public sealed class AppServices
     /// <summary>Unlocked Passbolt session (tokens, keys). Lock on app exit / idle.</summary>
     public PassboltSession Passbolt { get; }
 
+    /// <summary>
+    /// What the protection against other programs lacks, for the user; null when it is complete. Settable for tests.
+    /// </summary>
+    public string? ProtectionProblem
+    {
+        get => Bootstrap.ProtectionProblem;
+        internal init => Bootstrap.ProtectionProblem = value;
+    }
+
     /// <summary>First-run setup guide for the Passbolt integration.</summary>
     public PassboltBootstrap Bootstrap { get; }
 

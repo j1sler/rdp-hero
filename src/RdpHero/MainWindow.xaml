@@ -81,6 +81,18 @@
         </Grid>
         <DockPanel>
             <ui:TitleBar DockPanel.Dock="Top" Title="RDP Hero" Background="Transparent"/>
+            <Border x:Name="ProtectionBar" DockPanel.Dock="Top" Margin="14,6,14,0" Padding="14,8" CornerRadius="12"
+                    Background="#5A7A4B00" BorderBrush="#C8FFB84D" BorderThickness="1"
+                    Visibility="{Binding HasProtectionProblem, Converter={StaticResource Visible}}">
+                <DockPanel>
+                    <Button x:Name="ProtectionHelp" DockPanel.Dock="Right" Style="{StaticResource Small}" Margin="12,0,0,0" VerticalAlignment="Center"
+                            Command="{Binding ExplainProtectionCommand}" Content="What this means"
+                            AutomationProperties.Name="What less protection means, opens a web page"/>
+                    <ui:SymbolIcon Symbol="Warning24" FontSize="18" Margin="0,0,10,0" Foreground="#FFD08A" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="ProtectionText" Text="{Binding ProtectionProblem}" TextWrapping="Wrap" VerticalAlignment="Center"
+                               AutomationProperties.LiveSetting="Assertive"/>
+                </DockPanel>
+            </Border>
             <Grid Margin="14,6,14,14">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition x:Name="TreeColumn" Width="290" MinWidth="224" MaxWidth="480"/>

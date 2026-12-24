@@ -65,6 +65,39 @@ public sealed class EverydayUiTests
     }
 
     [Fact]
+    public Task TheWindowSaysWhenItsProtectionIsNotComplete() => WindowsDesktop.OnControlThread(() =>
+    {
+        foreach (var gaps in new[] { ProtectionGap.None, ProtectionGap.Memory })
+        {
+            var (services, _, dir) = Create();
+            services.Bootstrap.ProtectionProblem = ProcessProtection.Describe(gaps);
+            var window = Offscreen(new MainWindow(new MainViewModel(services)));
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                var bar = (Border)window.FindName("ProtectionBar");
+                var text = (TextBlock)window.FindName("ProtectionText");
+                Assert.Equal(gaps != ProtectionGap.None, bar.IsVisible);
+                if (!bar.IsVisible) continue;
+                Assert.Contains("could not close its memory", text.Text);
+                var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(text);
+                Assert.Equal((text.Text, System.Windows.Automation.AutomationLiveSetting.Assertive), (peer.GetName(), peer.GetLiveSetting()));
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle); // first drawing, and what the window raises after it
+                Render((FrameworkElement)window.Content, "protection-bar");
+                window.Width = window.MinWidth;
+                window.UpdateLayout();
+                Assert.True(text.ActualWidth > 300 && bar.ActualHeight < 120, $"{text.ActualWidth} x {bar.ActualHeight}");
+            }
+            finally
+            {
+                window.Close();
+                Delete(dir);
+            }
+        }
+    });
+
+    [Fact]
     public Task ShellShowsProductionShortcutsAndQuickConnect() => WindowsDesktop.OnControlThread(() =>
     {
         // Port 1 on this PC: every connection attempt fails at once.

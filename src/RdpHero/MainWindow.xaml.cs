@@ -25,6 +25,11 @@ public partial class MainWindow
         Height = Math.Min(ui.WindowHeight, SystemParameters.WorkArea.Height);
         TreeColumn.Width = new GridLength(Math.Max(200, ui.LeftPanelWidth));
 
+        // A screen reader reads the warning out when the window opens, not only when someone finds it.
+        if (viewModel.HasProtectionProblem)
+            ContentRendered += (_, _) => System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(ProtectionText)?
+                .RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
+
         PreviewKeyDown += OnPreviewKeyDown;
         Closing += OnClosing;
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) _viewModel.OnMinimized(); };

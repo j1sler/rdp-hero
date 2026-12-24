@@ -204,9 +204,12 @@ public sealed class PassboltLockTests : IDisposable
     }
 
     /// <summary>One tab is closed while it asks. The other one still wants to connect.</summary>
-    [Fact]
-    public async Task ACallerThatGivesUpDoesNotAnswerForTheOthers()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // its prompt was closed with it
+    public async Task ACallerThatGivesUpDoesNotAnswerForTheOthers(bool typed)
     {
+        if (!typed) _vault.Dialogs.Passphrase = null;
         using var closed = new CancellationTokenSource();
         Task<bool>? other = null;
         _vault.Dialogs.OnPassphrase = () =>
@@ -215,7 +218,12 @@ public sealed class PassboltLockTests : IDisposable
             other = Services.Bootstrap.EnsureReadyAsync();
             closed.Cancel();
         };
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Services.Bootstrap.EnsureReadyAsync(closed.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            var first = Services.Bootstrap.EnsureReadyAsync(closed.Token);
+            _vault.Dialogs.Passphrase = TestKeys.UserPassphrase; // for the other one
+            await first;
+        });
         Assert.True(await other!);
         Assert.Equal(2, _vault.Dialogs.PassphrasePromptCount);
     }
@@ -227,6 +235,51 @@ public sealed class PassboltLockTests : IDisposable
         _vault.Dialogs.OnNotice = Services.LockAll;
         Assert.False(await Services.Bootstrap.EnsureReadyAsync());
         Assert.Equal((1, 0, 0), (_vault.Dialogs.Notices.Count, _vault.Dialogs.PickFileCount, _vault.Dialogs.PassphrasePromptCount));
+    }
+
+    /// <summary>
+    /// Saving fails and says so, and RDP Hero locks while that notice is open. An unlock that started after it would belong to the
+    /// time after the lock and succeed.
+    /// </summary>
+    [Fact]
+    public async Task ALockDuringTheNoticeOfAFailedSaveStopsTheUnlock()
+    {
+        Services.Config.Passbolt.UserId = null;
+        _vault.Dialogs.InputResponse = Guid.NewGuid().ToString();
+        _vault.Dialogs.OnNotice = Services.LockAll;
+        using (new FileStream(Services.ConfigService.ConfigPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None)) // held by a scanner
+            Assert.False(await Services.Bootstrap.EnsureReadyAsync());
+        Assert.Equal("Save failed", _vault.Dialogs.Notices[0].Title);
+        Assert.Single(_vault.Dialogs.Notices);
+        Assert.Equal(0, _vault.Dialogs.PassphrasePromptCount);
+        Assert.False(Services.Passbolt.IsUnlocked);
+    }
+
+    /// <summary>The lock closes the passphrase prompt. That is not a No from the user, so nothing is said about it.</summary>
+    [Fact]
+    public async Task APromptClosedByTheLockIsNotReported()
+    {
+        _vault.Dialogs.Passphrase = null;
+        _vault.Dialogs.OnPassphrase = Services.LockAll;
+        Assert.False(await Services.Bootstrap.EnsureReadyAsync());
+        Assert.Empty(_vault.Dialogs.Notices);
+    }
+
+    /// <summary>A lock does not close every window of the setup. The other tabs must not wait for someone to do it.</summary>
+    [Fact]
+    public async Task ALockEndsTheOthersAtOnce()
+    {
+        Services.Config.Passbolt.UserId = null;
+        _vault.Dialogs.InputResponse = Guid.NewGuid().ToString();
+        bool? ended = null;
+        _vault.Dialogs.OnInput = () =>
+        {
+            var other = Services.Bootstrap.EnsureReadyAsync();
+            Services.LockAll();
+            ended = SpinWait.SpinUntil(() => other.IsCompletedSuccessfully && !other.Result, TimeSpan.FromSeconds(5));
+        };
+        Assert.False(await Services.Bootstrap.EnsureReadyAsync());
+        Assert.True(ended);
     }
 
     /// <summary>The unlock succeeded, but RDP Hero locked before anyone could use it.</summary>

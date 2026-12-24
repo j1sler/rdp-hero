@@ -124,12 +124,13 @@ public sealed class LoginService
                 if (outcome.Match is { } match)
                     return await FromPassbolt(match.ResourceId, connection.Username ?? NullIfEmpty(match.Username),
                         connection.Domain, $"Passbolt: {match.Name}", status, ct, quiet, usesPassbolt);
-                if (_config.FindAccount(_config.DefaultAccountId) is { } fallback)
+                while (_config.FindAccount(_config.DefaultAccountId) is { } fallback)
                 {
                     int generation = _cache.Generation;
-                    bool allowed = AllowDefaultAccount(fallback, connection.Host, connection.Port, quiet);
+                    bool? allowed = AllowDefaultAccount(fallback, connection.Host, connection.Port, quiet);
                     if (_cache.Generation != generation) return null;
-                    if (allowed) return await FromAccount(fallback, status, ct, quiet, usesPassbolt);
+                    if (allowed == true) return await FromAccount(fallback, status, ct, quiet, usesPassbolt);
+                    if (allowed == false) break;
                 }
                 return Prompt(Describe(connection.Name, connection.Host, connection.Port), connection.Username, connection.Domain, quiet);
             default:
@@ -140,9 +141,10 @@ public sealed class LoginService
     /// <summary>
     /// The default account was not chosen for this server, so its password only goes there after the
     /// user agreed once. The answer is remembered for this account, host and port, and only as long as the
-    /// account keeps its username, domain and Passbolt entry.
+    /// account keeps its username, domain and Passbolt entry. Null when it did not keep them while the question was open: the
+    /// answer was about something else, so ask again.
     /// </summary>
-    private bool AllowDefaultAccount(CredentialAccount account, string host, int port, bool quiet)
+    private bool? AllowDefaultAccount(CredentialAccount account, string host, int port, bool quiet)
     {
         string server = $"{ResourceMatcher.NormalizeHost(host)}:{port}";
         string entry = $"{AccountFingerprint(account)}@{server}";
@@ -153,6 +155,7 @@ public sealed class LoginService
             "Its password is sent to this server. RDP Hero remembers a Yes for this server.\n\n" +
             "Choose No to type other credentials."))
             return false;
+        if (_config.FindAccount(_config.DefaultAccountId) != account || entry != $"{AccountFingerprint(account)}@{server}") return null;
         _config.DefaultAccountServers.Add(entry);
         _saveConfig?.Invoke();
         return true;
@@ -367,11 +370,17 @@ public sealed class LoginService
             return new SignInResult(account.Username, account.Domain, cached, account.DisplayName, account.Id);
         AskOnlyIfAllowed(quiet);
         int generation = _cache.Generation;
+        string asked = AccountFingerprint(account);
         var typed = _dialogs.PromptCredential("Sign in",
             $"Password for {account.LoginName}. RDP Hero keeps it in memory until it locks.",
             account.LoginName, usernameEditable: false);
         if (typed == null) return null;
         if (LockedDuringPrompt(generation, typed)) return null;
+        if (AccountFingerprint(account) != asked)
+        {
+            typed.Dispose(); // the password belongs to the old username
+            throw new InvalidOperationException("The saved account was changed while its password was asked for. Connect again.");
+        }
         _cache.SetPassword(account.Id, typed.Password);
         return new SignInResult(account.Username, account.Domain, typed.Password, account.DisplayName, account.Id);
     }

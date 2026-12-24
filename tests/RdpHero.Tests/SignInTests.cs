@@ -128,6 +128,23 @@ public sealed class LoginServiceTests : IDisposable
     private Task<SignInResult?> SignIn(RdpConnection connection) =>
         _services.Login.GetRdpSignInAsync(connection, _ => { }, CancellationToken.None);
 
+    /// <summary>Typed for one user, then the account becomes another one: that password must not go out under the new name.</summary>
+    [Fact]
+    public async Task APasswordTypedForAnAccountThatChangesIsDropped()
+    {
+        var account = new CredentialAccount { Username = "alice", Domain = "CORP" };
+        _config.Accounts.Add(account);
+        var rdp = new RdpConnection { Name = "srv01", Host = "srv01" };
+        rdp.SetSignIn(RdpSignIn.Account, account.Id);
+        _dialogs.CredentialPassword = "pw";
+        _dialogs.OnPrompt = () => account.Username = "bob";
+        Assert.Contains("was changed", (await Assert.ThrowsAsync<InvalidOperationException>(() => SignIn(rdp))).Message);
+        Assert.Null(_services.Credentials.TryGetPassword(account.Id));
+        _dialogs.OnPrompt = null;
+        using var password = (await SignIn(rdp))!.Password;
+        Assert.Equal(@"CORP\bob", _dialogs.CredentialPrompts[^1].Username);
+    }
+
     [Fact]
     public async Task AutomaticWithoutPassboltOrDefaultAsks()
     {

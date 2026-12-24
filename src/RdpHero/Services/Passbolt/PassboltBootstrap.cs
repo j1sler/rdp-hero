@@ -71,7 +71,13 @@ public sealed class PassboltBootstrap
         var untilLocked = _session.UntilLocked;
         while (!_session.IsUnlocked && _running is { } running)
         {
-            bool? result = await running.Result.WaitAsync(ct);
+            bool? result;
+            using (var waiting = CancellationTokenSource.CreateLinkedTokenSource(ct, untilLocked))
+            {
+                try { result = await running.Result.WaitAsync(waiting.Token); }
+                // Not until someone closes the other one's window: this attempt is over now.
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return false; }
+            }
             if (untilLocked.IsCancellationRequested) return false;
             // From before the last lock, it says nothing about this attempt.
             if (result is { } known && running.UntilLocked == untilLocked) return known;
@@ -101,24 +107,30 @@ public sealed class PassboltBootstrap
 
     private async Task<bool> SetUpAndUnlockAsync(CancellationToken untilLocked, CancellationToken ct)
     {
-        // After everything that waits for the user: most callers pass no token, so only this notices a lock.
-        void StillWanted()
-        {
-            ct.ThrowIfCancellationRequested();
-            untilLocked.ThrowIfCancellationRequested();
-        }
+        // Most callers pass no token, so only this notices a lock. The unlock gets it too: on its own it would belong to the time
+        // after a lock that came before it.
+        using var attempt = CancellationTokenSource.CreateLinkedTokenSource(ct, untilLocked);
+        var wanted = attempt.Token;
+        void StillWanted() => wanted.ThrowIfCancellationRequested(); // after everything that waits for the user
         try
         {
             if (!MayUnlock(StillWanted)) return false;
             EnsureServerUrlConfigured(StillWanted);
+            StillWanted(); // saving shows a notice when it fails
             EnsureUserIdConfigured(StillWanted);
+            StillWanted();
             EnsureKeyImported(StillWanted);
-            await _session.UnlockAsync(ct);
+            await _session.UnlockAsync(wanted);
             _saveConfig(); // the server key the user confirmed
             StillWanted();
             return true;
         }
-        catch (OperationCanceledException) when (untilLocked.IsCancellationRequested && !ct.IsCancellationRequested) { return false; }
+        // A closed passphrase prompt counts as cancelled by the user, but here it was the lock or the caller.
+        catch (Exception ex) when (wanted.IsCancellationRequested && ex is OperationCanceledException or PassboltException)
+        {
+            ct.ThrowIfCancellationRequested();
+            return false;
+        }
         catch (PassboltException ex)
         {
             _log.Error("Passbolt setup failed", ex);

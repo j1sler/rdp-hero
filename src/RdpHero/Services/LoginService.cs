@@ -14,7 +14,7 @@ public sealed record SignInResult(string Username, string? Domain, SecretValue P
     bool Typed = false)
 {
     /// <summary>See <see cref="SessionReconnector.IsSameSignIn"/>.</summary>
-    public SignedIn By => new($"{LoginName}\n{ResourceId}", $"{LoginName} ({Source})", Typed);
+    public SignedIn By => new($"{LoginName}\n{ResourceId ?? AccountId?.ToString()}", $"{LoginName} ({Source})", Typed);
 
     public string LoginName => string.IsNullOrEmpty(Domain) ? Username : $"{Domain}\\{Username}";
 }

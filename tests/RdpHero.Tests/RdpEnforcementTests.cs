@@ -398,8 +398,7 @@ public sealed class RdpEnforcementTests
                 PumpUntil(() => vault.Server.SecretCount == 1 && !vault.Services.IsSigningIn); // the first attempt failed: the port is closed
                 string failed = Status();
                 Assert.DoesNotContain("answers again", failed);
-                string key = FolderDefaults.AttemptKey(vault.Services.Effective(connection), vault.Services.Config);
-                reconnector.SessionStarted(key, new SignedIn("x", "someone else")); // as if it had worked, as someone else
+                reconnector.SessionStarted(("127.0.0.1:1", new SignedIn("x", "someone else"))); // as if it had worked, as someone else
                 reconnector.ConnectionLost("127.0.0.1", 1);
                 PumpUntil(() => Status().Contains("answers again"));
                 Assert.Equal(2, vault.Server.SecretCount); // it looked, and sent nothing

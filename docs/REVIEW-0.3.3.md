@@ -52,7 +52,7 @@ The idle lock and the Windows lock close open questions with No, so in normal us
 | Medium, since 0.3.0: reconnecting by itself used another Passbolt entry when that one matched better by then. | It only repeats the user and entry that worked, otherwise it waits for the user. | `ReconnectingDoesNotSwitchToAnotherPassboltEntry`, `ATabReconnectsOnlyWithTheSignInItHad` |
 | Medium, since 0.1.0: the prompt did not say that the connection's domain is added to a bare username. | It does. | `ThePromptNamesTheDomainItAdds` |
 | Low: a refused sign-in with an old account could forget the new password of the changed one. | It no longer does. | `ATypedPasswordStaysWithTheNameThePromptShowed` |
-| Medium, about that fix: a click on Connect then used the other entry without saying so. | It shows both and asks. | the same two |
+| Medium, about that fix: a click on Connect then used the other entry without saying so. | It shows both and asks, on every connect by hand. The reviews of 0.4 found that the first versions left out some of these connects. | the same two |
 | Medium, since 0.1.0: a network failure during an RDP sign-in counted as a refused password, which was then forgotten. | Only a refusal counts. | by code review; the codes are covered by `OnlyNetworkFailuresReconnect` |
 | Low: `SECURITY.md` left out that automatic sign-in uses a sure match without asking. | It says so. | |
 
@@ -69,6 +69,8 @@ The idle lock and the Windows lock close open questions with No, so in normal us
 
 ## What was not tested
 
+- `Lab_SessionsWorkInAProtectedProcess` (clipboard, detached window and full screen in a protected process) needs a Windows session
+  with a screen. It failed here in a disconnected one, and so did the released 0.3.2 in the same place. The other lab tests passed.
 - Security products that interfere, and RDP Hero in a debugger.
 - When Passbolt locks after a sign-in that succeeds: the new tests end theirs with Disconnect.
 - Reconnecting with another entry in a real session: the test simulates the session before it.

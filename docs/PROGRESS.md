@@ -414,3 +414,15 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
 - **Change:** The post drafts in the ignored `artifacts/launch` name 0.3.2, with careful wording about malware and the separate Passbolt account.
 - **Evidence:** All links in them open.
 - **Next:** The maintainer tries 0.3.2 and Narrator, then posts. Lab passwords are still in a plain file.
+
+### 2026-12-24: 0.3.3, the state of the protection is visible
+
+- **Status:** Done on the branch `protection-state`. Not pushed, tagged or released.
+- **Change:** A bar in the window says when a step of the process protection failed, and unlocking Passbolt asks first then. The reviews
+  also found older problems in signing in, which are fixed: a Yes that counted for a changed account, reconnecting with another
+  Passbolt entry, an unlock that went on across a lock. CHANGELOG.md and `docs/REVIEW-0.3.3.md` list them.
+- **Evidence:** 344 of 344 tests pass without the lab. In the lab, 5 of 6 pass: RDP sign-in and lock, the certificate, a cut cable with reconnect, both SSH tests. The
+  sixth needs a session with a screen; the released 0.3.2 fails it here in the same way.
+- **Review:** Six rounds by GPT 6.2 Sol, which also covered the last 0.3.2 fixes. The newest commit was reviewed as part of 0.4.
+- **Unverified:** The look of the bar on a real screen, Narrator, a security product that interferes, real Passbolt.
+- **Next:** Look at the bar once, run the sixth lab test with a screen, then the maintainer decides about the release.

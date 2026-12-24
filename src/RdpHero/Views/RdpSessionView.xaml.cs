@@ -164,9 +164,10 @@ public partial class RdpSessionView : UserControl, ISessionView
 
             ct.ThrowIfCancellationRequested();
             var by = signIn?.By ?? new SignedIn("", "your Windows sign-in");
-            if (quiet && !_reconnector.IsSameSignIn(by)) throw new UserNeededException();
+            string server = FolderDefaults.ServerOf(profile);
+            if (quiet && !_reconnector.IsSameSignIn(by, server)) throw new UserNeededException();
             if (quiet && !MayGoOn()) return;
-            if (!quiet && !_reconnector.MayUse(by, _started!))
+            if (!quiet && !_reconnector.MayUse(by, server))
             {
                 Status = ct.IsCancellationRequested ? LockedStatus : "Sign-in cancelled";
                 return;
@@ -201,7 +202,7 @@ public partial class RdpSessionView : UserControl, ISessionView
                 if (_host != host) return;
                 _loggedIn = true;
                 if (_container != null) _container.Visibility = Visibility.Visible;
-                _reconnector.SessionStarted(_started!, by);
+                _reconnector.SessionStarted((server, by));
                 EndSignIn();
                 UpdateButtons();
                 Status = $"Connected to {profile.Host} as {who}";

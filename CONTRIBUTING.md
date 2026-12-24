@@ -128,8 +128,8 @@ They are what makes RDP Hero worth using. The full list is in the
 3. Run the build and the tests.
 4. In the pull request, say what you tested by hand and what you could not test.
 
-GitHub builds every pull request and runs the tests that work without a desktop. It leaves out the tests with real windows, WebView2 and
-the Remote Desktop control, so run all of them yourself. Changes to sign-in, locking or Passbolt get
+GitHub builds every pull request and runs the tests that work without a desktop. It leaves out the tests with WebView2, the
+Remote Desktop control and the terminal in a protected process, so run all of them yourself. Changes to sign-in, locking or Passbolt get
 a closer review and can take longer.
 
 By contributing, you agree that your work is published under the [MIT license](LICENSE).

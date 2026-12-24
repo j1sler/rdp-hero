@@ -4,8 +4,8 @@
   and produces a portable zip, the Inno Setup installer and SHA256SUMS.txt for both.
 
 .DESCRIPTION
-  Runs all tests first, so it needs a signed-in desktop session: some tests open real windows, WebView2 and the
-  Remote Desktop control. CI has no desktop and leaves those out (see .github\workflows\ci.yml).
+  Runs all tests first, so it needs a signed-in desktop session: some tests need WebView2, the Remote
+  Desktop control or the terminal in a protected process. CI has no desktop and leaves those out (see .github\workflows\ci.yml).
   -SkipTests only builds; run the tests on their own then.
 
 .EXAMPLE
@@ -46,6 +46,12 @@ $version = ($csproj.Project.PropertyGroup | ForEach-Object { $_.Version } | Wher
 if (-not $version) { $version = '0.0.0' }
 Write-Host "Building RDP Hero $version" -ForegroundColor Cyan
 
+$zip = Join-Path $root "artifacts\RdpHero-Portable-$version.zip"
+$setup = Join-Path $root "artifacts\installer\RdpHero-Setup-$version.exe"
+$sums = Join-Path $root 'artifacts\SHA256SUMS.txt'
+# If this build stops halfway, nothing of an earlier one may lie next to it and look like its result.
+foreach ($old in $zip, $setup, $sums) { if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force } }
+
 if (-not $SkipTests) {
     & $dotnet test (Join-Path $root 'RdpHero.slnx') -c Release
     if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }
@@ -60,8 +66,6 @@ foreach ($doc in 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'README.md') { Copy-Item (
 Copy-Item (Join-Path $root 'licenses') (Join-Path $publishDir 'licenses') -Recurse
 
 # Portable zip: same self-contained build, just extract and run RdpHero.exe.
-$zip = Join-Path $root "artifacts\RdpHero-Portable-$version.zip"
-if (Test-Path $zip) { Remove-Item $zip -Force }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory($publishDir, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 Write-Host "Portable zip: $zip" -ForegroundColor Green
@@ -69,11 +73,9 @@ Write-Host "Portable zip: $zip" -ForegroundColor Green
 & $iscc "/DAppVersion=$version" "/DPublishDir=$publishDir" (Join-Path $PSScriptRoot 'RdpHero.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compile failed.' }
 
-$setup = Join-Path $root "artifacts\installer\RdpHero-Setup-$version.exe"
 Write-Host "Installer: $setup" -ForegroundColor Green
 
 # Names without folders: on the release page, all three files sit next to each other.
-$sums = Join-Path $root 'artifacts\SHA256SUMS.txt'
 $lines = foreach ($file in $setup, $zip) {
     '{0}  {1}' -f (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant(), (Split-Path -Leaf $file)
 }

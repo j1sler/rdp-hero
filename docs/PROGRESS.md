@@ -404,3 +404,10 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
 - **Change:** Prerelease `v0.3.2` (setup, portable zip, checksums). `docs/REVIEW-0.3.2.md` lists the findings and what was not changed.
 - **Evidence:** CI passed on `main`, the program carries the release commit, and the public downloads match `SHA256SUMS.txt`.
 - **Next:** Listen to it once with Narrator (issue 5), then the launch posts. Their drafts still name 0.3.1. Lab passwords are still in a plain file.
+
+### 2026-12-22: launch texts for 0.3.2
+
+- **Status:** Done, local only.
+- **Change:** The post drafts in the ignored `artifacts/launch` name 0.3.2, with careful wording about malware and the separate Passbolt account.
+- **Evidence:** All links in them open.
+- **Next:** The maintainer tries 0.3.2 and Narrator, then posts. Lab passwords are still in a plain file.

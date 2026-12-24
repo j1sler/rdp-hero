@@ -252,6 +252,47 @@ public sealed class RdpEnforcementTests
         });
     }
 
+    /// <summary>The whole tab: the account loses its Passbolt entry after its password was fetched, before the server answers.</summary>
+    [Fact]
+    public async Task AnAccountEditedAfterTheFetchChangesNothing()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var vault = new TestVault();
+        await vault.Services.Passbolt.UnlockAsync();
+        try
+        {
+            await WindowsDesktop.OnControlThread(() =>
+            {
+                var services = vault.Services;
+                services.Config.Ui.PassboltLock = PassboltLock.AfterEachConnection;
+                services.RdpTrust.Check = new VerifiedServer();
+                var account = new CredentialAccount { Username = "alice", PassboltResourceId = TestVault.Entry };
+                services.Config.Accounts.Add(account);
+                var connection = new RdpConnection { Name = "srv01", Host = "127.0.0.1", Port = ((IPEndPoint)listener.LocalEndpoint).Port };
+                connection.SetSignIn(RdpSignIn.Account, account.Id);
+                var view = new RdpHero.Views.RdpSessionView(connection, services);
+                var window = new Window { Content = view, ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
+                try
+                {
+                    window.Show();
+                    PumpUntil(() => listener.Pending()); // the password was fetched, the control waits for the server
+                    Assert.Equal(1, vault.Server.SecretCount);
+                    account.PassboltResourceId = null;
+                    Assert.True(vault.IsOpenAfter(30));
+                    view.ConnectButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); // Disconnect
+                    Assert.False(services.Passbolt.IsUnlocked);
+                }
+                finally
+                {
+                    view.Cleanup();
+                    window.Close();
+                }
+            });
+        }
+        finally { listener.Stop(); }
+    }
+
     /// <summary>The whole tab: a sign-in without Passbolt that waits at a question does not keep it open.</summary>
     [Fact]
     public async Task ASignInWithoutPassboltDoesNotKeepItOpen()

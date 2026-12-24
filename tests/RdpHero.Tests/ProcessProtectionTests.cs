@@ -154,7 +154,12 @@ public sealed class ProcessProtectionTests : IDisposable
     {
         int pid = Start(mode);
         IntPtr handle = OpenProcess(Synchronize, false, pid);
-        if (handle == IntPtr.Zero) return; // gone already
+        int error = Marshal.GetLastWin32Error();
+        if (handle == IntPtr.Zero)
+        {
+            Assert.Equal(87, error); // gone already: ERROR_INVALID_PARAMETER, not "access denied"
+            return;
+        }
         uint result = WaitForSingleObject(handle, 10_000);
         CloseHandle(handle);
         Assert.Equal(0u, result);
@@ -182,6 +187,33 @@ public sealed class ProcessProtectionTests : IDisposable
         Assert.Equal(processes, lines.Count(l => l.StartsWith("start ")));
         Assert.Equal(pipe, HasDiagnosticsPipe(pid));
     }
+
+    /// <summary>
+    /// Both variables are set, so it takes itself for the second process, but Windows created it without the limits. It sets
+    /// them, and still says that they were not there from the start.
+    /// </summary>
+    [NotElevatedFact]
+    public void LimitsThatCameLateAreAGap()
+    {
+        _environment[ProcessProtection.DiagnosticsVariable] = "0";
+        _environment[ProcessProtection.StartedVariable] = "1";
+        int pid = Start("protected");
+        string[] lines = File.ReadAllLines(ReportFile);
+        Assert.Contains("gaps=Memory variable=none", lines[^1]);
+        Assert.Equal(1, lines.Count(l => l.StartsWith("start ")));
+        Assert.Equal(5, TryOpen(pid, VmRead));
+    }
+
+    [Theory]
+    [InlineData("D:P(A;;0x1FFFFF;;;SY)(A;;0x101001;;;OW)", true)]
+    [InlineData("D:P(A;;0x101001;;;OW)(A;;0x1FFFFF;;;SY)", true)] // another order
+    [InlineData("D:(A;;0x1FFFFF;;;SY)(A;;0x101001;;;OW)", false)] // could inherit more
+    [InlineData("D:P(A;;0x1FFFFF;;;SY)(A;;0x101001;;;OW)(A;;0x10;;;WD)", false)] // one more
+    [InlineData("D:P(A;;0x1FFFFF;;;SY)(A;;0x101011;;;OW)", false)] // may read memory
+    [InlineData("D:P(A;;0x1FFFFF;;;SY)", false)]
+    [InlineData("O:SY", false)] // no list: everyone may do everything
+    public void LimitsAreComparedByWhatTheyAllow(string found, bool same) =>
+        Assert.Equal(same, ProcessProtection.SameLimits(new(found), new("D:P(A;;0x1FFFFF;;;SY)(A;;0x101001;;;OW)")));
 
     [Fact]
     public void EveryGapIsExplained()

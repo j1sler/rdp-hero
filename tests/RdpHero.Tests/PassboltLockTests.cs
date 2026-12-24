@@ -129,6 +129,52 @@ public sealed class PassboltLockTests : IDisposable
         Assert.False(Services.Passbolt.IsUnlocked);
     }
 
+    /// <summary>From the toolbar, settings and the editor: they pass no token, so only the lock itself can stop them.</summary>
+    [Fact]
+    public async Task AYesGivenAcrossALockDoesNotCount()
+    {
+        Services.Bootstrap.ProtectionProblem = "Something is missing.";
+        _vault.Dialogs.OnConfirm = Services.LockAll;
+        Assert.False(await Services.Bootstrap.EnsureReadyAsync());
+        Assert.Equal((1, 0), (_vault.Dialogs.ConfirmCount, _vault.Dialogs.PassphrasePromptCount));
+        _vault.Dialogs.OnConfirm = null;
+        Assert.True(await Services.Bootstrap.EnsureReadyAsync());
+        Assert.StartsWith("Something is missing.", _vault.Dialogs.ConfirmMessages[1]);
+    }
+
+    /// <summary>The same for the questions of the first setup: nothing is saved and no key is read.</summary>
+    [Fact]
+    public async Task SetupStopsWhenRdpHeroLocks()
+    {
+        Services.Config.Passbolt.UserId = null;
+        _vault.Dialogs.InputResponse = Guid.NewGuid().ToString();
+        _vault.Dialogs.OnInput = Services.LockAll;
+        Assert.False(await Services.Bootstrap.EnsureReadyAsync());
+        Assert.Null(Services.Config.Passbolt.UserId);
+        Assert.Equal(0, _vault.Dialogs.PassphrasePromptCount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TwoTabsShareOneQuestion(bool answer)
+    {
+        Services.Bootstrap.ProtectionProblem = "Something is missing.";
+        Task<bool>? second = null;
+        _vault.Dialogs.ConfirmResponse = answer;
+        bool started = false;
+        _vault.Dialogs.OnConfirm = () =>
+        {
+            if (started) return;
+            started = true;
+            second = Services.Bootstrap.EnsureReadyAsync();
+        };
+        Assert.Equal(answer, await Services.Bootstrap.EnsureReadyAsync());
+        Assert.Equal(answer, await second!);
+        Assert.Equal(1, _vault.Dialogs.ConfirmMessages.Count(m => m.StartsWith("Something is missing.", StringComparison.Ordinal)));
+        Assert.Equal(answer, Services.Passbolt.IsUnlocked);
+    }
+
     [Fact]
     public async Task ReconnectingByItselfNeverAsksThatQuestion()
     {

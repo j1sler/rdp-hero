@@ -11,7 +11,7 @@ namespace RdpHero.Services;
 public enum ProtectionGap
 {
     None = 0,
-    /// <summary>The access list could not be set, or Windows does not report it as set.</summary>
+    /// <summary>The access list could not be set, does not show up when it is read back, or came later than the process.</summary>
     Memory = 1,
     /// <summary>The restart without .NET's diagnostics channel failed.</summary>
     Diagnostics = 2,
@@ -49,6 +49,8 @@ internal static class ProcessProtection
 
     private const int FullAccess = 0x1FFFFF;
 
+    private const uint DaclInformation = 4; // DACL_SECURITY_INFORMATION
+
     private const uint NoCrashReport = 2; // SEM_NOGPFAULTERRORBOX
 
     /// <summary>The steps that failed. The program runs anyway, says so in its window and asks before it unlocks Passbolt.</summary>
@@ -74,23 +76,27 @@ internal static class ProcessProtection
     /// <summary>Call first in Main. True when a protected copy took over: this process then has to end.</summary>
     public static bool HandOver()
     {
+        // Windows' crash report cannot get into the protected process: it would hang there after a crash, with everything still in
+        // memory. A report could also contain secrets.
+        SetErrorMode(GetErrorMode() | NoCrashReport);
         if (Debugger.IsAttached) // it could not follow into the new process, and debugging would be off there
         {
             Gaps = ProtectionGap.Debugger;
             return false;
         }
-        // Also before starting the second process: this one holds a handle to it for a moment.
-        if (!Try(ProtectionGap.Memory, () => Restrict(GetCurrentProcess()))) Gaps |= ProtectionGap.Memory;
         string? started = Environment.GetEnvironmentVariable(StartedVariable);
+        bool second = Environment.GetEnvironmentVariable(DiagnosticsVariable) == "0" && started is Started or StartedIncomplete;
+        // The second process has to have its limits from the start. Setting them now still helps, but a handle that another
+        // program opened before keeps its rights.
+        if (second && !Try(ProtectionGap.None, () => CheckLimits(GetCurrentProcess()))) Gaps |= ProtectionGap.Memory;
+        // Also in the first process: it holds a handle to the second one for a moment.
+        if (!Try(ProtectionGap.Memory, () => Restrict(GetCurrentProcess()))) Gaps |= ProtectionGap.Memory;
         if (started == StartedIncomplete) Gaps |= ProtectionGap.Memory;
-        if (Environment.GetEnvironmentVariable(DiagnosticsVariable) != "0" || started is not (Started or StartedIncomplete))
+        if (!second)
         {
             if (Try(ProtectionGap.Diagnostics, StartAgain)) return true;
             Gaps |= ProtectionGap.Diagnostics;
         }
-        // Windows' crash report cannot get into the protected process: it would hang there after a crash, with everything still in
-        // memory. A report could also contain secrets.
-        SetErrorMode(GetErrorMode() | NoCrashReport);
         // Read by now. Programs opened from here should not inherit them.
         Environment.SetEnvironmentVariable(DiagnosticsVariable, null);
         Environment.SetEnvironmentVariable(StartedVariable, null);
@@ -101,7 +107,7 @@ internal static class ProcessProtection
     {
         try
         {
-            if (Fail.HasFlag(gap)) return false;
+            if ((Fail & gap) != 0) return false;
             step();
             return true;
         }
@@ -124,16 +130,36 @@ internal static class ProcessProtection
 
     private static void Restrict(IntPtr process)
     {
-        const uint dacl = 4;
-        byte[] wanted = Descriptor();
-        if (!SetKernelObjectSecurity(process, dacl, wanted)) throw new Win32Exception();
-        // Security products can intercept the call: only what Windows reports afterwards counts.
-        var found = new byte[4096]; // ours takes about 120 bytes
-        if (!GetKernelObjectSecurity(process, dacl, found, found.Length, out _)) throw new Win32Exception();
-        if (AccessList(found) != AccessList(wanted)) throw new InvalidOperationException("The access list did not take effect.");
+        if (!SetKernelObjectSecurity(process, DaclInformation, Descriptor())) throw new Win32Exception();
+        CheckLimits(process); // security products can intercept the call
     }
 
-    private static string AccessList(byte[] descriptor) => new RawSecurityDescriptor(descriptor, 0).GetSddlForm(AccessControlSections.Access);
+    /// <summary>Only what Windows reports counts.</summary>
+    private static void CheckLimits(IntPtr process)
+    {
+        var found = new byte[4096]; // ours takes about 120 bytes
+        if (!GetKernelObjectSecurity(process, DaclInformation, found, found.Length, out _)) throw new Win32Exception();
+        if (!SameLimits(new RawSecurityDescriptor(found, 0), new RawSecurityDescriptor(Descriptor(), 0)))
+            throw new InvalidOperationException("The access list is not in effect.");
+    }
+
+    /// <summary>The same entries in any order: ours only allow, so the order changes nothing.</summary>
+    internal static bool SameLimits(RawSecurityDescriptor found, RawSecurityDescriptor wanted)
+    {
+        static string[]? Entries(RawSecurityDescriptor descriptor)
+        {
+            if (descriptor.DiscretionaryAcl is not { } list) return null; // no list at all lets everyone in
+            return list.Cast<GenericAce>().Select(ace =>
+            {
+                var bytes = new byte[ace.BinaryLength];
+                ace.GetBinaryForm(bytes, 0);
+                return Convert.ToHexString(bytes);
+            }).Order(StringComparer.Ordinal).ToArray();
+        }
+        const ControlFlags isProtected = ControlFlags.DiscretionaryAclProtected;
+        return Entries(found) is { } a && Entries(wanted) is { } b && a.SequenceEqual(b) &&
+            (found.ControlFlags & isProtected) == (wanted.ControlFlags & isProtected);
+    }
 
     /// <summary>Same program, same command line, same window state. It cannot loop: the new process always has both variables.</summary>
     private static void StartAgain()

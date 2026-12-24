@@ -51,6 +51,9 @@ public sealed class PassboltSession : IDisposable
 
     public event Action? StateChanged;
 
+    /// <summary>Cancelled by the next <see cref="Lock"/>, also while nothing is unlocked yet.</summary>
+    internal CancellationToken UntilLocked => _lifetime.Token;
+
     internal bool HasActiveSession => IsUnlocked || _gate.CurrentCount == 0;
 
     private int _operations;

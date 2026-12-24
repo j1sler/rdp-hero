@@ -39,36 +39,54 @@ public sealed class PassboltBootstrap
     internal string? ProtectionProblem { get; set; } = ProcessProtection.Describe(ProcessProtection.Gaps);
 
     private bool _riskAccepted;
+    private TaskCompletionSource<bool>? _asking;
 
     /// <summary>
     /// The keys are worth more than one password: they open every entry the account can see. So they are only loaded into a
     /// process without its full protection when the user wants that.
     /// </summary>
-    private bool MayUnlock()
+    private async Task<bool> MayUnlockAsync(CancellationToken untilLocked)
     {
         if (ProtectionProblem == null || _riskAccepted) return true;
-        _riskAccepted = _dialogs.Confirm("Unlock Passbolt with less protection?",
-            $"{ProtectionProblem}\n\nUnlock Passbolt anyway? RDP Hero asks once until you close it.");
-        return _riskAccepted;
+        // Other tabs go on while the question is open: one question, one answer for all of them.
+        if (_asking is { } open) return await open.Task;
+        var asking = _asking = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool yes = false;
+        try
+        {
+            yes = _dialogs.Confirm("Unlock Passbolt with less protection?",
+                $"{ProtectionProblem}\n\nUnlock Passbolt anyway? RDP Hero asks once until you close it.") && !untilLocked.IsCancellationRequested;
+            if (yes) _riskAccepted = true;
+            return yes;
+        }
+        finally
+        {
+            _asking = null;
+            asking.SetResult(yes);
+        }
     }
 
     /// <summary>
     /// Ensures Passbolt is ready to serve credentials, guiding the user through
     /// any missing setup step. Returns true when the session is unlocked,
-    /// false when setup failed or was cancelled (the reason is logged and shown).
+    /// false when setup failed or was cancelled (the reason is logged and shown), or when RDP Hero locked meanwhile:
+    /// an answer given across a lock does not count.
     /// </summary>
     public async Task<bool> EnsureReadyAsync(CancellationToken ct = default)
     {
-        if (!_session.IsUnlocked)
+        var untilLocked = _session.UntilLocked;
+        void StillWanted()
         {
-            if (!MayUnlock()) return false;
-            ct.ThrowIfCancellationRequested(); // locked or closed while the question was open
+            ct.ThrowIfCancellationRequested();
+            untilLocked.ThrowIfCancellationRequested();
         }
         try
         {
-            EnsureServerUrlConfigured();
-            EnsureUserIdConfigured();
-            EnsureKeyImported();
+            if (!_session.IsUnlocked && !await MayUnlockAsync(untilLocked)) return false;
+            StillWanted();
+            EnsureServerUrlConfigured(StillWanted);
+            EnsureUserIdConfigured(StillWanted);
+            EnsureKeyImported(StillWanted);
 
             if (!_session.IsUnlocked)
             {
@@ -78,6 +96,7 @@ public sealed class PassboltBootstrap
 
             return true;
         }
+        catch (OperationCanceledException) when (untilLocked.IsCancellationRequested && !ct.IsCancellationRequested) { return false; }
         catch (PassboltException ex)
         {
             _log.Error("Passbolt setup failed", ex);
@@ -86,7 +105,7 @@ public sealed class PassboltBootstrap
         }
     }
 
-    private void EnsureServerUrlConfigured()
+    private void EnsureServerUrlConfigured(Action stillWanted)
     {
         while (!IsValidServerUrl(_config.Passbolt.ServerUrl ?? ""))
         {
@@ -94,6 +113,7 @@ public sealed class PassboltBootstrap
                 "Passbolt server",
                 "Server URL (e.g. https://passbolt.example.com):",
                 string.Empty);
+            stillWanted();
             if (input == null)
             {
                 throw new PassboltException("Passbolt setup was cancelled.");
@@ -112,7 +132,7 @@ public sealed class PassboltBootstrap
         }
     }
 
-    private void EnsureUserIdConfigured()
+    private void EnsureUserIdConfigured(Action stillWanted)
     {
         while (!Guid.TryParse(_config.Passbolt.UserId, out _))
         {
@@ -121,6 +141,7 @@ public sealed class PassboltBootstrap
                 "User id (UUID) of your Passbolt account.\n" +
                 "Find it in the Passbolt web app under your profile / account settings.",
                 string.Empty);
+            stillWanted();
             if (input == null)
             {
                 throw new PassboltException("Passbolt setup was cancelled.");
@@ -139,7 +160,7 @@ public sealed class PassboltBootstrap
         }
     }
 
-    private void EnsureKeyImported()
+    private void EnsureKeyImported(Action stillWanted)
     {
         if (_keyStore.Exists && _config.Passbolt.KeyImported)
         {
@@ -157,6 +178,7 @@ public sealed class PassboltBootstrap
             string? path = _dialogs.PickFile(
                 "Select your Passbolt private key file",
                 "OpenPGP secret keys (*.asc;*.pgp;*.gpg)|*.asc;*.pgp;*.gpg|All files (*.*)|*.*");
+            stillWanted(); // before the key is read
             if (path == null)
             {
                 throw new PassboltException("Passbolt key import was cancelled.");

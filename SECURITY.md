@@ -81,8 +81,8 @@ limits hold from the first moment. The new process id that comes with it protect
 - Unlocking Passbolt asks first, with No as the default. A Yes counts until RDP Hero closes. Reconnecting by itself never opens that question.
 - Passwords you type and SSH key files work without another question.
 
-RDP Hero notices when Windows refuses a step and when the limits on its process are missing right after it set them. It does not check
-them again later, and no bar does not mean that your PC is free of malware.
+RDP Hero notices when Windows refuses a step, when the limits were not on its process from the start, and when they are missing right
+after it set them itself. It does not check them again later, and no bar does not mean that your PC is free of malware.
 
 **What it cannot stop**
 

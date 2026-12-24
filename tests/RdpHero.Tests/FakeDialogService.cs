@@ -58,6 +58,8 @@ internal sealed class FakeDialogService : IDialogService
 
     public string? LastConfirmMessage { get; private set; }
 
+    public List<string> ConfirmMessages { get; } = [];
+
     /// <summary>Runs while the fake question is "open", e.g. to simulate a Windows lock.</summary>
     public Action? OnConfirm { get; set; }
 
@@ -65,6 +67,7 @@ internal sealed class FakeDialogService : IDialogService
     {
         ConfirmCount++;
         LastConfirmMessage = message;
+        ConfirmMessages.Add(message);
         OnConfirm?.Invoke();
         return ConfirmResponse;
     }

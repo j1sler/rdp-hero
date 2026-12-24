@@ -271,7 +271,7 @@ public sealed class LoginService
                 key = await Task.Run(() => Ssh.SshKeyFile.Open(path, typed), ct);
             }
             if (key == null) throw new Ssh.SshKeyException("The key file could not be opened.");
-            return new ManualCredential(username, new SecretValue("")) { Key = key, KeyIsUnprotected = open, By = new SignedIn(username, $"{username} (key file)", typedName) };
+            return new ManualCredential(username, new SecretValue("")) { Key = key, KeyIsUnprotected = open, By = new SignedIn($"{username}\n{path}", $"{username} (key file)", typedName) };
         }
         catch
         {

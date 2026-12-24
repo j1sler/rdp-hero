@@ -63,7 +63,8 @@ public sealed class SessionReconnector(AppServices services, string server, Acti
     {
         _connectedAt = Now();
         _byHand = false;
-        _last = stops.ToDictionary(s => s.Server, s => s.By);
+        _last = new Dictionary<string, SignedIn>(StringComparer.OrdinalIgnoreCase); // "SRV01" is srv01
+        foreach (var (at, by) in stops) _last[at.Trim()] = by;
     }
 
     /// <summary>
@@ -71,7 +72,7 @@ public sealed class SessionReconnector(AppServices services, string server, Acti
     /// sign-in that worked before goes out again. True when the last session here did not sign in to that server.
     /// </summary>
     public bool IsSameSignIn(SignedIn now, string server) =>
-        _last == null || !_last.TryGetValue(server, out var was) || was.Identity == now.Identity;
+        _last == null || !_last.TryGetValue(server.Trim(), out var was) || was.Identity == now.Identity;
 
     /// <summary>
     /// For an attempt of the user: asks when it would send something else to a server than the last session here, unless they
@@ -80,7 +81,7 @@ public sealed class SessionReconnector(AppServices services, string server, Acti
     public bool MayUse(SignedIn now, string server)
     {
         if (now.Typed || IsSameSignIn(now, server)) return true;
-        var was = _last![server];
+        var was = _last![server.Trim()];
         // Two entries can have the same name and username.
         static string Id(SignedIn by) => " " + by.Identity[(by.Identity.IndexOf('\n') + 1)..].Replace('\n', ' ').Trim();
         bool alike = was.Who == now.Who;

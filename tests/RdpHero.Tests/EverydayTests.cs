@@ -572,6 +572,16 @@ public sealed class SshKeyTests : IDisposable
     }
 
     [Fact]
+    public async Task AnotherKeyFileIsAnotherSignIn()
+    {
+        string second = Path.Combine(_dir.FullName, "second");
+        File.Copy(_open, second);
+        using var one = await SignIn(new SshConnection { Host = "box", Username = "alice", KeyFile = _open });
+        using var two = await SignIn(new SshConnection { Host = "box", Username = "alice", KeyFile = second });
+        Assert.NotEqual(one!.By.Identity, two!.By.Identity);
+    }
+
+    [Fact]
     public async Task ALockWhileAPromptIsOpenEndsTheKeySignIn()
     {
         _dialogs.InputResponse = "bob";
@@ -779,6 +789,7 @@ public sealed class ReconnectTests : IDisposable
         Assert.Contains($"(Passbolt: srv01 admin) {TestVault.Entry}", _dialogs.LastConfirmMessage);
         using var pw = new SecretValue("pw");
         Assert.NotEqual(new SignInResult("alice", null, pw, "x", Guid.NewGuid()).By.Identity, new SignInResult("alice", null, pw, "x", Typed: true).By.Identity);
+        Assert.False(forSsh.IsSameSignIn(new("other", ""), "SRV01")); // the same server
         // Nothing to compare with, or typed just now.
         Assert.True(forRdp.MayUse(await Rdp(), "another server"));
         Assert.True(forRdp.MayUse(new("bob", "bob", Typed: true), "srv01"));

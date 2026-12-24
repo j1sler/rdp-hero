@@ -25,7 +25,8 @@ public sealed class SessionReconnector(AppServices services, string server, Acti
     private int _attempts;
     private int _lockCount = services.Credentials.Generation; // when the user last connected here
     private bool _byHand;
-    private string? _signedInWith;
+    private string? _signedInWith; // the last session here
+    private bool _changed;
 
     /// <summary>Replaceable for tests.</summary>
     internal Func<string, int, CancellationToken, Task<bool>> Knock { get; set; } = KnockAsync;
@@ -44,7 +45,6 @@ public sealed class SessionReconnector(AppServices services, string server, Acti
     {
         Stop();
         _lockCount = services.Credentials.Generation;
-        _signedInWith = null;
     }
 
     /// <summary>True once RDP Hero locked after the user last connected here.</summary>
@@ -59,13 +59,33 @@ public sealed class SessionReconnector(AppServices services, string server, Acti
         _connectedAt = Now();
         _byHand = false;
         _signedInWith = identity;
+        _changed = false;
     }
 
     /// <summary>
     /// Passbolt can offer another entry for the same server than it did when the user connected. Without the user, only the
-    /// sign-in that worked before goes out again. True when there was none since the user last connected.
+    /// sign-in that worked before goes out again. True when there was no session in this tab yet.
     /// </summary>
-    public bool IsSameSignIn(string identity) => _signedInWith == null || _signedInWith == identity;
+    public bool IsSameSignIn(string identity)
+    {
+        bool same = _signedInWith == null || _signedInWith == identity;
+        if (!same) _changed = true;
+        return same;
+    }
+
+    /// <summary>
+    /// When the user connects after <see cref="IsSameSignIn"/> said no: they were told that the server is back, not that something
+    /// else would be sent. False stops.
+    /// </summary>
+    /// <param name="who">User and origin of the new sign-in.</param>
+    public bool MayUse(string identity, string who)
+    {
+        if (!_changed || _signedInWith == identity) return true;
+        string before = _signedInWith!.Split('\n')[0];
+        return services.Dialogs.Confirm("Another sign-in than before",
+            $"Your last session with {server} was signed in as {(before.Length == 0 ? "your Windows user" : before)}. RDP Hero now found another sign-in for it, " +
+            $"for example because Passbolt has a better match:\n\n{who}\n\nUse it? Choose No and edit the connection to pin the right one.");
+    }
 
     /// <summary>Call when the user disconnects or stops waiting.</summary>
     public void Stop()

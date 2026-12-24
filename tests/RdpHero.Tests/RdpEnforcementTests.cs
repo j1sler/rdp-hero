@@ -402,6 +402,12 @@ public sealed class RdpEnforcementTests
                 reconnector.ConnectionLost("127.0.0.1", 1);
                 PumpUntil(() => Status().Contains("answers again"));
                 Assert.Equal(2, vault.Server.SecretCount); // it looked, and sent nothing
+                // Now the user connects. They were only told that the server is back, so they are asked.
+                vault.Dialogs.ConfirmResponse = false;
+                var button = view is RdpHero.Views.RdpSessionView tab ? tab.ConnectButton : ((RdpHero.Views.SshSessionView)view).Retry;
+                button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                PumpUntil(() => Status() == "Sign-in cancelled");
+                Assert.Contains("signed in as someone else", vault.Dialogs.LastConfirmMessage);
             }
             finally
             {

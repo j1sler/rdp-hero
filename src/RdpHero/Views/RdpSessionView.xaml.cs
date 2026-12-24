@@ -166,6 +166,12 @@ public partial class RdpSessionView : UserControl, ISessionView
             string identity = signIn?.Identity ?? "";
             if (quiet && !_reconnector.IsSameSignIn(identity)) throw new UserNeededException();
             if (quiet && !MayGoOn()) return;
+            if (!quiet && !_reconnector.MayUse(identity, signIn == null ? "your Windows sign-in" : $"{signIn.LoginName} ({signIn.Source})"))
+            {
+                Status = ct.IsCancellationRequested ? LockedStatus : "Sign-in cancelled";
+                return;
+            }
+            ct.ThrowIfCancellationRequested();
             _live = new LiveServer(profile.Host, _services.EnvironmentOf(_profile));
             string who = signIn == null ? "your Windows sign-in" : $"{signIn.LoginName} ({signIn.Source})";
             Status = $"Connecting to {profile.Host}:{profile.Port} as {who}...";
@@ -205,9 +211,11 @@ public partial class RdpSessionView : UserControl, ISessionView
             }), reason => Dispatcher.BeginInvoke(() =>
             {
                 if (_host != host) return;
-                if (!_loggedIn && attempt != null) _services.Login.ReportFailedSignIn(attempt, profile.Id);
                 string? text = host.DescribeDisconnect(reason) ?? KnownDisconnect(reason);
                 int? serverReason = host.ServerReason();
+                // Not when the network failed: that says nothing about the password.
+                if (!_loggedIn && attempt != null && !RdpHost.WasConnectionLost(reason, serverReason, loggedIn: false))
+                    _services.Login.ReportFailedSignIn(attempt, profile.Id);
                 string detail = text != null ? $" {text}" : "";
                 _services.Log.Warn($"{LogService.Tag(profile)}: disconnected, code {reason}/{serverReason}, logged in: {_loggedIn}.");
                 bool noDomain = attempt != null && string.IsNullOrEmpty(attempt.Domain) &&

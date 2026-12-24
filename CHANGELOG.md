@@ -7,12 +7,14 @@
 - When a step of the protection against other programs fails, RDP Hero now says so in a bar at the top of its window, with what is
   missing. Until now only the log had it. It also asks before it unlocks Passbolt then, once until you close it.
 - After its second start, RDP Hero reads the limits on its process back from Windows, before and after it sets them. If they are
-  missing at either look, it says so.
+  missing at either look, or cannot be set, it says so.
 - An unlock of Passbolt that began before a lock can no longer finish after it, also during the first setup and when it was started from the
   toolbar, the settings or the connection editor. An answer given after the lock no longer counts.
 - Your Yes to sending the default account to a server counts for the username, domain and Passbolt entry it had when the question opened. Those
-  are used, also when the account is changed or replaced meanwhile. A password typed for a saved account goes out under the name the prompt showed.
-- Reconnecting by itself no longer switches to another Passbolt entry when a better match appears. It waits for you instead.
+  count, also when the account is changed or replaced meanwhile. A password typed for a saved account goes out under the name the prompt showed.
+- Reconnecting by itself no longer switches to another username or Passbolt entry, for example because a better match appeared. It waits,
+  and when you connect it shows the other sign-in and asks.
+- A network failure during an RDP sign-in no longer makes RDP Hero forget the password you typed or the Passbolt entry you picked.
 - When a connection has a domain, the sign-in prompt says that it is added to a username without one.
 - Several tabs that need Passbolt at the same time wait for one unlock instead of each asking.
 - With **Lock Passbolt** set to lock sooner, what counts is whether a sign-in turned to Passbolt, also when its saved account is edited meanwhile.

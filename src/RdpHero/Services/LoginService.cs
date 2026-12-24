@@ -224,7 +224,7 @@ public sealed class LoginService
         }
         var result = await UnlessLocked(ResolveSshAsync(connection, status, ct, quiet), generation);
         // SSH takes "DOMAIN\user" as one name (Windows OpenSSH accepts it); keep the domain if there is one.
-        return result == null ? null : new ManualCredential(result.LoginName, result.Password) { Identity = result.Identity };
+        return result == null ? null : new ManualCredential(result.LoginName, result.Password) { Identity = result.Identity, Source = result.Source };
     }
 
     /// <summary>
@@ -268,7 +268,7 @@ public sealed class LoginService
                 key = await Task.Run(() => Ssh.SshKeyFile.Open(path, typed), ct);
             }
             if (key == null) throw new Ssh.SshKeyException("The key file could not be opened.");
-            return new ManualCredential(username, new SecretValue("")) { Key = key, KeyIsUnprotected = open, Identity = username };
+            return new ManualCredential(username, new SecretValue("")) { Key = key, KeyIsUnprotected = open, Identity = username, Source = "key file" };
         }
         catch
         {

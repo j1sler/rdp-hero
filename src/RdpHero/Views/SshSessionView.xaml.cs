@@ -152,6 +152,13 @@ public partial class SshSessionView : UserControl, ISessionView
             signIn.Token.ThrowIfCancellationRequested();
             if (quiet && !_reconnector.IsSameSignIn(credential.Identity)) throw new UserNeededException();
             if (quiet && !MayGoOn()) return;
+            if (!quiet && !_reconnector.MayUse(credential.Identity, $"{credential.Username} ({credential.Source})"))
+            {
+                StatusText.Text = signIn.IsCancellationRequested ? "Sign-in stopped because RDP Hero locked" : "Sign-in cancelled";
+                SetReady(true);
+                return;
+            }
+            signIn.Token.ThrowIfCancellationRequested();
             _live = new LiveServer(profile.Host, _services.EnvironmentOf(_connection));
 
             _session = new SshSession(

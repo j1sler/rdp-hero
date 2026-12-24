@@ -65,6 +65,9 @@ public sealed record ManualCredential(string Username, SecretValue Password) : I
     /// <summary>See <see cref="SignInResult.Identity"/>.</summary>
     public string Identity { get; init; } = "";
 
+    /// <summary>See <see cref="SignInResult"/>.</summary>
+    public string Source { get; init; } = "";
+
     /// <summary>The key file has no passphrase.</summary>
     public bool KeyIsUnprotected { get; init; }
 

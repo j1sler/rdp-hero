@@ -1,7 +1,7 @@
 # What review found before 0.3.3
 
 GPT 6.2 Sol reviewed the changes for 0.3.3, and the last fixes of 0.3.2 that nobody had reviewed again. Then it reviewed the
-fixes, four times. It worked read-only and ran nothing. Every finding was checked in the code first. The author ran each test named below also
+fixes, five times. It worked read-only and ran nothing. Every finding was checked in the code first. The author ran each test named below also
 without its fix, to see that it fails.
 
 ## First round
@@ -52,6 +52,8 @@ The idle lock and the Windows lock close open questions with No, so in normal us
 | Medium, since 0.3.0: reconnecting by itself used another Passbolt entry when that one matched better by then. | It only repeats the user and entry that worked, otherwise it waits for the user. | `ReconnectingDoesNotSwitchToAnotherPassboltEntry`, `ATabReconnectsOnlyWithTheSignInItHad` |
 | Medium, since 0.1.0: the prompt did not say that the connection's domain is added to a bare username. | It does. | `ThePromptNamesTheDomainItAdds` |
 | Low: a refused sign-in with an old account could forget the new password of the changed one. | It no longer does. | `ATypedPasswordStaysWithTheNameThePromptShowed` |
+| Medium, about that fix: a click on Connect then used the other entry without saying so. | It shows both and asks. | the same two |
+| Medium, since 0.1.0: a network failure during an RDP sign-in counted as a refused password, which was then forgotten. | Only a refusal counts. | by code review; the codes are covered by `OnlyNetworkFailuresReconnect` |
 | Low: `SECURITY.md` left out that automatic sign-in uses a sure match without asking. | It says so. | |
 
 ## Not changed, on purpose
@@ -69,6 +71,7 @@ The idle lock and the Windows lock close open questions with No, so in normal us
 
 - Security products that interfere, and RDP Hero in a debugger.
 - When Passbolt locks after a sign-in that succeeds: the new tests end theirs with Disconnect.
+- Reconnecting with another entry in a real session: the test simulates the session before it.
 - Several tabs that wait for one unlock, with real windows. The tests use simulated ones.
 - The look of the new bar on a real screen: its text, size and what it offers screen readers are checked by a test.
 - Everything that [0.3.2](REVIEW-0.3.2.md#what-was-not-tested) lists.

@@ -27,7 +27,8 @@ You should get a first reply within 14 days. This is a free, volunteer project, 
   and wiped on lock, idle timeout or exit.
 - A pinned Passbolt entry or saved account does not silently follow a connection to another server: changing the host or port asks
   before keeping it, and the default account is used only after you allow it once per server. Automatic sign-in looks up the new host in
-  Passbolt and uses a sure match (its URL or name is the host) without asking.
+  Passbolt and uses a single sure match without asking: an entry whose URL fits the host, protocol and port.
+  For anything weaker, such as only the name, it asks.
 - Locking also stops a sign-in that is still under way, including an SSH one waiting at the host-key prompt.
   Sessions that are already connected stay open.
 - SSH uses strict host-key checking (unknown keys are confirmed, changed keys are blocked), also across several
@@ -49,7 +50,8 @@ You should get a first reply within 14 days. This is a free, volunteer project, 
   A key on a drive you mapped yourself works; reading it can make Windows sign in to that file server. The Passbolt entry
   of a passphrase has its own field and is never picked as a password by the automatic search.
 - Changing a folder or moving a connection asks first when servers would get a stored sign-in they did not get before.
-- Reconnecting by itself uses only what is unlocked at that moment, and only the user and Passbolt entry you were signed in with. It never opens a prompt, never runs once RDP Hero locked
+- Reconnecting by itself uses only what is unlocked at that moment, and only the username and Passbolt entry of the
+  last session in that tab. When it finds another one, it waits, and asks when you connect. It never opens a prompt, never runs once RDP Hero locked
   since you connected or the connection was edited, never repeats a refused sign-in, and stops after five attempts
   without a stable session.
 - `NoStoredSecretsTests` sends marked secrets through every kind of sign-in and searches everything RDP Hero wrote. It also
@@ -65,7 +67,7 @@ Passbolt private key, your organisation's metadata keys and the access token. Si
 **What RDP Hero does**
 
 - It refuses direct access to its process to other programs that run as you without administrator rights: no reading or writing
-  of its memory, no new threads, no copied handles, no changed permissions. The program starts itself a second time and has Windows create that
+  of its memory, no new threads, no copied handles, no changed permissions. The program starts itself a second time and asks Windows to create that
   second process with these limits.
 - .NET's diagnostics channel, through which any program of yours could ask for a memory dump, is closed.
 - **Settings > Lock Passbolt** removes the Passbolt keys sooner than the rest: after 1 or 5 minutes without use, or after each

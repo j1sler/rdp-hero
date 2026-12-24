@@ -756,8 +756,18 @@ public sealed class ReconnectTests : IDisposable
         ];
         Assert.False(forRdp.IsSameSignIn(await Rdp()));
         Assert.False(forSsh.IsSameSignIn(await Ssh()));
-        forRdp.UserConnects(); // the user looks at it again
-        Assert.True(forRdp.IsSameSignIn(await Rdp()));
+
+        // The user connects by hand, or has it wait for a restart: what they had before still counts.
+        forRdp.UserConnects();
+        Assert.False(forRdp.IsSameSignIn(await Rdp()));
+        Assert.False(forRdp.MayUse(await Rdp(), "bob (Passbolt: other)")); // the answer is No
+        Assert.Contains("signed in as alice", _dialogs.LastConfirmMessage);
+        Assert.Contains("bob (Passbolt: other)", _dialogs.LastConfirmMessage);
+        _dialogs.ConfirmResponse = true;
+        Assert.True(forRdp.MayUse(await Rdp(), "bob"));
+        forRdp.SessionStarted(await Rdp());
+        Assert.True(forRdp.IsSameSignIn(await Rdp()) && forRdp.MayUse("anything", "x")); // a change by the user's own edit is no surprise
+        Assert.Equal(2, _dialogs.ConfirmCount);
     }
 
     [Fact]

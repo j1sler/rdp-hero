@@ -78,7 +78,7 @@ limits hold from the first moment. The new process id that comes with it protect
 **When a step fails**, for example because a security product forbids it, RDP Hero still starts, but does not hide it:
 
 - A bar at the top of the window says what is missing for as long as RDP Hero runs. The log has a warning too.
-- Unlocking Passbolt asks first, with No as the default. A Yes counts until RDP Hero closes. Reconnecting by itself never gets past that question.
+- Unlocking Passbolt asks first, with No as the default. A Yes counts until RDP Hero closes. Reconnecting by itself never opens that question.
 - Passwords you type and SSH key files work without another question.
 
 RDP Hero notices when Windows refuses a step and when the limits on its process are missing right after it set them. It does not check

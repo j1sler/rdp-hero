@@ -107,6 +107,9 @@ and run:
 .\installer\build-installer.ps1           # output goes to .\artifacts\
 ```
 
+It runs all tests first, so it needs a desktop session too; `-SkipTests` leaves them out. `SHA256SUMS.txt` with the checksums of both files
+ends up in `artifacts` as well.
+
 ## Project layout
 
 | Path | Contents |

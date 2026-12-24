@@ -245,11 +245,13 @@ Every part is off until `lab\start-lab.ps1` starts it, and `lab\stop-lab.ps1` tu
 ### Installer
 
 ```powershell
-.\installer\build-installer.ps1            # tests, self-contained win-x64 publish, Inno Setup compile
+.\installer\build-installer.ps1            # tests, self-contained win-x64 publish, Inno Setup compile, checksums
 .\installer\build-installer.ps1 -SkipTests
 ```
 
 The command writes `artifacts\installer\RdpHero-Setup-<Version>.exe` and a portable `artifacts\RdpHero-Portable-<Version>.zip`. The zip holds the same self-contained build. Extract it anywhere and run `RdpHero.exe`. The portable build still stores its data in `%APPDATA%\RdpHero`. The version comes from `<Version>` in `RdpHero.csproj`. Building it needs Inno Setup 6. Install it with `winget install JRSoftware.InnoSetup --scope user`.
+- Without `-SkipTests` it runs all tests and needs a signed-in desktop session, like `dotnet test` on its own. CI has no desktop and leaves out three groups: `WindowsPrototypeTests`, `RdpEnforcementTests` and `TheTerminalWorksInAProtectedProcess`. A green CI run therefore does not cover them; run all tests on a desktop before a release.
+- It also writes `artifacts\SHA256SUMS.txt` with the SHA-256 of the setup and the zip, one `<hash>  <file name>` per line. Upload it with exactly those two files. After publishing, download all three into one folder and compare: `Get-FileHash *.exe, *.zip` must show the same values (upper and lower case do not matter).
 - The build is self-contained, so the target PC needs no .NET runtime. It still needs the WebView2 Runtime, which Windows 11 includes. Setup shows a warning if the runtime is missing.
 - Setup installs per user to `%LOCALAPPDATA%\Programs\RDP Hero` and needs no admin rights. Admins can choose an all-users install. Silent install: `/VERYSILENT /CURRENTUSER`.
 - Uninstall keeps `%APPDATA%\RdpHero`, which holds the config, known_hosts, the DPAPI-protected key and logs.

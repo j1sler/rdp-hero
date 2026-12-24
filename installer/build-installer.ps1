@@ -1,7 +1,12 @@
 <#
 .SYNOPSIS
   Publishes RDP Hero self-contained (no .NET runtime needed on the target PC)
-  and produces a portable zip plus the Inno Setup installer.
+  and produces a portable zip, the Inno Setup installer and SHA256SUMS.txt for both.
+
+.DESCRIPTION
+  Runs all tests first, so it needs a signed-in desktop session: some tests open real windows, WebView2 and the
+  Remote Desktop control. CI has no desktop and leaves those out (see .github\workflows\ci.yml).
+  -SkipTests only builds; run the tests on their own then.
 
 .EXAMPLE
   .\installer\build-installer.ps1
@@ -66,3 +71,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compile failed.' }
 
 $setup = Join-Path $root "artifacts\installer\RdpHero-Setup-$version.exe"
 Write-Host "Installer: $setup" -ForegroundColor Green
+
+# Names without folders: on the release page, all three files sit next to each other.
+$sums = Join-Path $root 'artifacts\SHA256SUMS.txt'
+$lines = foreach ($file in $setup, $zip) {
+    '{0}  {1}' -f (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant(), (Split-Path -Leaf $file)
+}
+[System.IO.File]::WriteAllText($sums, ($lines -join "`n") + "`n") # LF and no BOM, so that sha256sum can read it
+Write-Host "Checksums: $sums" -ForegroundColor Green

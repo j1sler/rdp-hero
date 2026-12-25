@@ -442,3 +442,15 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
   above lists is still open too.
 - **Next:** The maintainer looks at the bar, runs the sixth lab test with a screen, tries setup, update and uninstall, and gets a short review by
   another model family. Then the date in CHANGELOG.md, a fresh build from the release commit, and publishing.
+
+### 2026-12-25: 0.3.3, a sign-in goes out only once
+
+- **Status:** Done on the branch `release/0.3.3`. Not pushed, tagged or released.
+- **Change:** Reconnecting by itself never repeats a sign-in that the server may have refused. Since 0.3.0, SSH sent the password up to six times when
+  the server took it and closed the connection. An SSH server that asks for the password itself now gets it once per attempt instead of
+  without a limit. Both could lock an account. The released 0.3.2 has both faults.
+- **Evidence:** 350 tests pass, the 6 lab tests were skipped. Without the fixes, the new tests count 6 and more than 300,000 passwords.
+- **Review:** Two rounds by Claude Sonnet 5.6. The first one found the second fault, the second one has nothing against a release.
+- **Unverified:** Real servers with these fixes, and the Windows RDP control in this case (the test for it is on the 0.4 branch). One-time codes with
+  "keyboard-interactive" do not work, as in 0.3.2.
+- **Next:** As above, with a run of the lab tests on this state. The maintainer also decides whether 0.3.0 to 0.3.2 need a security advisory.

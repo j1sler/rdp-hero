@@ -52,7 +52,7 @@ You should get a first reply within 14 days. This is a free, volunteer project, 
 - Changing a folder or moving a connection asks first when servers would get a stored sign-in they did not get before.
 - Reconnecting by itself uses only what is unlocked at that moment, and only the username and Passbolt entry of the
   last session in that tab. When it finds another one, it waits. When you connect yourself and it is another one than in the last session of that tab, RDP Hero shows both and asks,
-  unless you just typed it. Two gaps remain in 0.3.3: typing only the username for a key file counts as typed, also when the key file of the
+  unless you just typed it. Two gaps remain in 0.3.4: typing only the username for a key file counts as typed, also when the key file of the
   connection was changed; and **Connect when back** in a tab that never connected has no last session to compare with. Both only
   concern the server you chose. Reconnecting never opens a prompt, never runs once RDP Hero locked
   since you connected or the connection was edited, never repeats a refused sign-in, and stops after five attempts

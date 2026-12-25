@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.4 (prototype) - not released yet
+
+### Security
+
+- The question about an RDP server's unverified certificate shows the name in it as one short line. Since 0.2.0, somebody who answers in
+  place of the server could put line breaks or a very long text into that name, and so write misleading text into the question or push the
+  rest of it, together with Yes and No, off the screen. No was and is the default answer. Certificates you accepted stay accepted.
+
 ## 0.3.3 (prototype) - 2026-12-25
 
 ### Security

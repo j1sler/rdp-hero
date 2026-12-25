@@ -62,6 +62,12 @@ public sealed class SshSession : IDisposable
     /// <summary>Asked once the server is known and before anything is sent to sign in; false stops. On the SSH thread.</summary>
     public Func<bool>? MaySignIn { get; set; }
 
+    /// <summary>
+    /// The sign-in may have gone out: the server showed its host key, and what comes next is the sign-in. When that fails then, in whatever way,
+    /// the server may have refused it. Many just close the connection, or say nothing for a long time.
+    /// </summary>
+    public bool MayHaveSignedIn { get; private set; }
+
     /// <summary>For tests: the host key is accepted, the password not yet sent.</summary>
     internal Action? HostKeyAccepted { get; set; }
 
@@ -192,6 +198,7 @@ public sealed class SshSession : IDisposable
 
         if (MaySignIn?.Invoke() == false) throw new SshConnectionException("The sign-in is no longer wanted.");
         e.CanTrust = true;
+        MayHaveSignedIn = true;
         HostKeyAccepted?.Invoke();
     }
 

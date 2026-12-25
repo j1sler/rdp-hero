@@ -209,8 +209,8 @@ public partial class SshSessionView : UserControl, ISessionView
                 StatusText.Text = ex.Message;
             }
             SetReady(true);
-            // The network failed again. A refused sign-in is never repeated: that locks accounts.
-            if (quiet && !signIn.IsCancellationRequested && IsNetworkFailure(ex)) _reconnector.ConnectionLost(profile.Host, profile.Port);
+            // The network failed again, before any sign-in. One that may have been refused is never repeated: that locks accounts.
+            if (quiet && _session?.MayHaveSignedIn != true && !signIn.IsCancellationRequested && IsNetworkFailure(ex)) _reconnector.ConnectionLost(profile.Host, profile.Port);
         }
         finally { if (_signIn == signIn) _signIn = null; }
     }

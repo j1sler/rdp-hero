@@ -417,6 +417,48 @@ public sealed class RdpEnforcementTests
         });
     }
 
+    /// <summary>
+    /// The whole tab, with a server on this PC that takes the password and closes the connection. That looks like the network, but it can be a
+    /// refusal, and repeating it could lock the account.
+    /// </summary>
+    [Fact]
+    public async Task AnSshSignInThatMayBeRefusedIsNotRepeated()
+    {
+        using var server = new RefusingSshServer { Answer = SshAnswer.Drop };
+        using var vault = new TestVault();
+        await vault.Services.Passbolt.UnlockAsync();
+        await WindowsDesktop.OnControlThread(() =>
+        {
+            var connection = new SshConnection { Name = "srv01", Host = "127.0.0.1", Port = server.Port, PassboltResourceId = TestVault.Entry };
+            var view = new RdpHero.Views.SshSessionView(connection, vault.Services);
+            view._reconnector.Knock = (_, _, _) => Task.FromResult(true);
+            view._reconnector.Delay = (_, ct) => Task.Delay(10, ct); // not at once: the attempt before has to end first
+            var window = new Window { Content = view, ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
+            void GoesOutOnce(int tried)
+            {
+                PumpUntil(() => server.Tried >= tried && !vault.Services.IsSigningIn);
+                var until = DateTime.UtcNow.AddSeconds(1); // a repetition would come after a few hundredths of a second
+                PumpUntil(() => DateTime.UtcNow > until);
+                Assert.True(server.Tried == tried, $"{server.Tried} instead of {tried}: {view.StatusText.Text}");
+                Assert.False(view._reconnector.IsWaiting);
+            }
+            try
+            {
+                window.Show();
+                GoesOutOnce(1);
+                view._reconnector.ConnectionLost("127.0.0.1", server.Port); // as if a session had broken off
+                GoesOutOnce(2);
+                view.WaitButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                GoesOutOnce(3);
+            }
+            finally
+            {
+                view.Cleanup();
+                window.Close();
+            }
+        });
+    }
+
     private static void PumpUntil(Func<bool> done)
     {
         var frame = new DispatcherFrame();

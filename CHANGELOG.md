@@ -15,6 +15,9 @@
 - Reconnecting by itself no longer switches to another username or Passbolt entry, for example because a better match appeared. It waits.
   When you connect yourself and the sign-in is another one than in your last session in that tab, it shows both and asks. It does not ask
   when you just typed the sign-in, or when that session did not sign in to this server.
+- Reconnecting by itself no longer repeats a sign-in that the server may have refused: the connection broke off after it, or no answer came in
+  time. Since 0.3.0, SSH took that for a network failure and could send the same password up to five more times, enough to lock an account. RDP
+  did the same for some codes. Now RDP Hero waits for you. A server that is off is still waited for.
 - A network failure during an RDP sign-in no longer makes RDP Hero forget the password you typed or the Passbolt entry you picked.
 - When a connection has a domain, the sign-in prompt says that it is added to a username without one.
 - Several tabs that need Passbolt at the same time wait for one unlock instead of each asking.

@@ -56,7 +56,10 @@ You should get a first reply within 14 days. This is a free, volunteer project, 
   connection was changed; and **Connect when back** in a tab that never connected has no last session to compare with. Both only
   concern the server you chose. Reconnecting never opens a prompt, never runs once RDP Hero locked
   since you connected or the connection was edited, never repeats a refused sign-in, and stops after five attempts
-  without a stable session.
+  without a stable session. What fails after an SSH server showed its host key counts as refused, because many servers do not say no but close
+  the connection or stay silent. For RDP, everything counts as refused unless Windows says that the name was not found or that the port did not
+  answer. Two limits: **Connect when back** after a refused attempt of your own sends the same sign-in once more, and one attempt can present it
+  twice, because the Windows control connects a second time and an SSH server can ask again with "keyboard-interactive".
 - `NoStoredSecretsTests` sends marked secrets through every kind of sign-in and searches everything RDP Hero wrote. It also
   lists every property that may be saved, so a new one cannot slip in unnoticed.
 

@@ -1,3 +1,4 @@
+using System.Formats.Asn1;
 using System.IO;
 using System.Net;
 using System.Net.Security;
@@ -243,6 +244,48 @@ public sealed class RdpServerCheckTests : IDisposable
         _dialogs.ConfirmResponse = false;
         Assert.False(await Trust.AllowAsync(new RdpConnection { Host = "127.0.0.1", Port = replaced.Port }, default));
         Assert.Contains("different certificate", _dialogs.LastConfirmMessage);
+    }
+
+    // As a fake server can make it: SubjectAlternativeNameBuilder refuses such names.
+    private static X509Certificate2 IssueRaw(string name, bool asDnsName)
+    {
+        using var key = RSA.Create(2048);
+        var subject = new X500DistinguishedNameBuilder();
+        subject.AddCommonName(asDnsName ? "srv" : name);
+        var request = new CertificateRequest(subject.Build(), key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        if (asDnsName)
+        {
+            var names = new AsnWriter(AsnEncodingRules.DER);
+            using (names.PushSequence()) names.WriteCharacterString(UniversalTagNumber.IA5String, name, new Asn1Tag(TagClass.ContextSpecific, 2));
+            request.CertificateExtensions.Add(new X509Extension("2.5.29.17", names.Encode(), false));
+        }
+        using var made = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
+        return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pfx), null);
+    }
+
+    public static TheoryData<string, bool, string> NamesInTheQuestion => new()
+    {
+        { "srv01.corp.local", true, "srv01.corp.local" },
+        { "Server 1 (B\u00FCro) <test>", false, "Server 1 (B\u00FCro) <test>" },
+        { "srv01\r\n\nThis certificate was checked.\nYes is the normal answer.", true,
+            "srv01<000D><000A><000A>This certificate was checked.<000A>Yes is the normal answer." },
+        { "srv01\u2028\u2029It was checked.", false, "srv01<2028><2029>It was checked." }, // a list of DNS names cannot hold these
+        { "srv01\u202Elacol <202E>", false, "srv01<202E>lacol <003C>202E>" },
+        { new string('a', 1000) + new string('b', 1000), true, new string('a', 40) + "\u2026" + new string('b', 79) },
+    };
+
+    [Theory]
+    [MemberData(nameof(NamesInTheQuestion))]
+    public async Task TheNameInACertificateIsOneShortLineInTheQuestion(string name, bool asDnsName, string shown)
+    {
+        using var certificate = IssueRaw(name, asDnsName);
+        using var server = new Server(2, certificate);
+        Assert.False(await Trust.AllowAsync(new RdpConnection { Host = "127.0.0.1", Port = server.Port }, default));
+
+        string[] lines = _dialogs.LastConfirmMessage!.Split('\n');
+        Assert.Equal(9, lines.Length); // the question's own lines and no other
+        Assert.Contains($"It was issued for \"{shown}\", not for \"127.0.0.1\". The server signed it itself.", lines[0]);
+        Assert.Equal($"Name: {shown}", lines[2]);
     }
 
     [Fact]

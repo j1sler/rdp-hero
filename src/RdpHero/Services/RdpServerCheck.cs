@@ -1,10 +1,13 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.IO;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Text.RegularExpressions;
 using RdpHero.Models;
 
 namespace RdpHero.Services;
@@ -143,8 +146,26 @@ public class RdpServerCheck
         catch (TimeoutException) { return await Task.Run(() => Run(false), ct).WaitAsync(JudgeTimeout, ct); }
     }
 
+    /// <summary>Only for showing: whoever made the certificate chose the name.</summary>
     private static string NameOf(X509Certificate2 certificate) =>
-        certificate.GetNameInfo(X509NameType.DnsName, false) is { Length: > 0 } name ? name : certificate.Subject;
+        OneShortLine(certificate.GetNameInfo(X509NameType.DnsName, false) is { Length: > 0 } name ? name : certificate.Subject);
+
+    /// <summary>
+    /// Characters that cannot be seen, break the line or turn the reading direction show as their code, and a long text is cut in the
+    /// middle. So a name cannot pass for a part of the question or push the rest of it away.
+    /// </summary>
+    private static string OneShortLine(string text)
+    {
+        // A "<202E>" that is really in the name gets a code for its bracket, so the two never look the same.
+        text = string.Concat(Regex.Replace(text, "<(?=[0-9A-F]{4,6}>)", "<003C>").EnumerateRunes().Select(rune =>
+            rune.Value == 0xFFFD || Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator
+                or UnicodeCategory.ParagraphSeparator or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned
+                ? $"<{rune.Value:X4}>" : rune.ToString()));
+        if (text.Length <= 120) return text;
+        int start = char.IsLowSurrogate(text[40]) ? 39 : 40, end = text.Length - 79;
+        if (char.IsLowSurrogate(text[end])) end++;
+        return text[..start] + "\u2026" + text[end..];
+    }
 
     /// <summary>
     /// No problem when Windows trusts the certificate for this host, else the reason in one or two sentences.

@@ -23,6 +23,9 @@ public enum SshAnswer
     /// <summary>Takes the sign-in and says nothing.</summary>
     Silence,
 
+    /// <summary>Asks for the password itself, and again after every answer.</summary>
+    AskAgain,
+
     /// <summary>Takes every sign-in, opens a terminal that shows nothing, and forwards like a jump host.</summary>
     Accept,
 
@@ -127,6 +130,7 @@ internal sealed class RefusingSshServer : IDisposable
         byte[] Derive(char use, int length) => SHA256.HashData([.. secret, .. hash, (byte)use, .. hash])[..length];
         using Sealed incoming = new(Derive('C', 16), Derive('A', 12)), outgoing = new(Derive('D', 16), Derive('B', 12));
         void Say(params byte[] message) { lock (outgoing) Send(stream, message, outgoing); }
+        byte[] question = [60, .. Text(""), .. Text(""), .. Text(""), 0, 0, 0, 1, .. Text("Password: "), 0];
         var behind = new Dictionary<uint, TcpClient>(); // by channel, what this forwards to
         try
         {
@@ -144,12 +148,22 @@ internal sealed class RefusingSshServer : IDisposable
                         break;
                     case 50: // user, service, method: "none" only asks what there is
                         _ = (Word(), Word());
-                        bool tried = Word() is not "none";
+                        string method = Word();
+                        if (answer == SshAnswer.AskAgain)
+                        {
+                            Say(method == "keyboard-interactive" ? question : [51, .. Text("keyboard-interactive"), 0]);
+                            break;
+                        }
+                        bool tried = method is not "none";
                         if (tried) Interlocked.Increment(ref _tried);
                         if (tried && answer == SshAnswer.Drop) return;
                         if (tried && answer == SshAnswer.Accept) Say(52);
                         else if (tried && answer == SshAnswer.Disconnect) Say([1, 0, 0, 0, 2, .. Text("Too many authentication failures"), .. Text("")]);
                         else if (!tried || answer != SshAnswer.Silence) Say([51, .. Text("password,publickey"), 0]);
+                        break;
+                    case 61: // the answer to the question
+                        if (UInt() > 0) Interlocked.Increment(ref _tried);
+                        Say(question);
                         break;
                     case 90: // a channel: a terminal, or on to another server
                         bool forward = Word() == "direct-tcpip";
@@ -158,7 +172,8 @@ internal sealed class RefusingSshServer : IDisposable
                         _ = (UInt(), UInt());
                         if (forward)
                         {
-                            try { behind[id] = new TcpClient(Word(), (int)UInt()); }
+                            _ = Word(); // only ever to this PC, whatever the client asks for
+                            try { behind[id] = new TcpClient("127.0.0.1", (int)UInt()); }
                             catch (SocketException)
                             {
                                 Say([92, .. channel, 0, 0, 0, 2, .. Text("nobody there"), .. Text("")]);

@@ -19,6 +19,8 @@
   time. Since 0.3.0, SSH took that for a network failure and could send the same password up to five more times, enough to lock an account. RDP
   did the same for some codes. Now RDP Hero says so and waits for you. A server that is off is still waited for. One that is just restarting and
   already takes sign-ins, but fails them, now needs a click.
+- An SSH server that asks for the password itself ("keyboard-interactive") gets it once per attempt. Until now RDP Hero answered every such
+  question with the same password, also when the server refused it and asked again, or wanted a new one.
 - A network failure during an RDP sign-in no longer makes RDP Hero forget the password you typed or the Passbolt entry you picked.
 - When a connection has a domain, the sign-in prompt says that it is added to a username without one.
 - Several tabs that need Passbolt at the same time wait for one unlock instead of each asking.

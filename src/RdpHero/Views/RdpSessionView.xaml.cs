@@ -223,7 +223,9 @@ public partial class RdpSessionView : UserControl, ISessionView
                                 !attempt.Username.Contains('\\') && !attempt.Username.Contains('@');
                 string message = _loggedIn
                     ? $"Disconnected from {profile.Host} (RDP code {reason}).{detail}"
-                    : $"Could not sign in to {profile.Host} (RDP code {reason}).{detail}" + (noDomain
+                    : $"Could not sign in to {profile.Host} (RDP code {reason}).{detail}" + (quiet
+                        ? " The server may have refused the sign-in, so RDP Hero does not try again by itself. Select Connect."
+                        : noDomain
                         ? $" No domain was sent for \"{attempt!.Username}\", so Windows used this PC's account domain. " +
                           @"Add it as DOMAIN\user in the account or Passbolt entry, or set the connection's domain."
                         : " Check the username and password, then Connect again.");

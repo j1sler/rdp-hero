@@ -206,8 +206,9 @@ public partial class SshSessionView : UserControl, ISessionView
             else
             {
                 _services.Log.Error($"{LogService.Tag(profile)}: connection failed", ex);
-                StatusText.Text = ex.Message + (quiet && _session?.MayHaveSignedIn == true
-                    ? " The server may have refused the sign-in, so RDP Hero does not try again by itself. Select Reconnect." : "");
+                StatusText.Text = quiet && _session?.MayHaveSignedIn == true
+                    ? $"{ex.Message.TrimEnd('.')}. The server may have refused the sign-in, so RDP Hero does not try again by itself. Select Reconnect."
+                    : ex.Message;
             }
             SetReady(true);
             // The network failed again, before any sign-in. One that may have been refused is never repeated: that locks accounts.

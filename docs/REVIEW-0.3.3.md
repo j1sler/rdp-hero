@@ -55,7 +55,15 @@ The idle lock and the Windows lock close open questions with No, so in normal us
 | Medium, about that fix: a click on Connect then used the other entry without saying so. | On a connect by hand it shows both and asks, except when the user just typed the sign-in or the last session had none for that server. The reviews of 0.4 found that the first versions left out some of these connects. | the same two |
 | Medium, since 0.1.0: a network failure during an RDP sign-in counted as a refused password, which was then forgotten. | Only a refusal counts. | by code review; the codes are covered by `OnlyNetworkFailuresReconnect` |
 | Low: `SECURITY.md` left out that automatic sign-in uses a sure match without asking. | It says so. | |
-| Medium, since 0.3.0: when an SSH server took the password and then closed the connection or stayed silent, reconnecting by itself sent it again, six times in all in the test. That can lock an account. Found on 2026-12-25 while 0.4 was reviewed. The same for some RDP codes. | After the host key was accepted, a failure is never followed by another attempt without the user. For RDP, only a session that was up is followed by a new attempt, or a server that did not answer the certificate check before it. | `AnSshSignInThatMayBeRefusedIsNotRepeated`; RDP by code review, its test comes with 0.4.0 |
+
+## A sign-in sent several times, found on 2026-12-25
+
+Found by Claude Sonnet while it reviewed 0.4, and fixed here too. Sonnet then reviewed the first version of these fixes.
+
+| Found | Fixed | Test |
+|---|---|---|
+| Medium, since 0.3.0: when an SSH server took the password and then closed the connection or stayed silent, reconnecting by itself sent it again, six times in all in the test. That can lock an account. The same for some RDP codes. | After the host key was accepted, a failure is never followed by another attempt without the user. For RDP, only a session that was up is followed by a new attempt, or a server that did not answer the certificate check before it. | `AnSshSignInThatMayBeRefusedIsNotRepeated`, `ACutSshSessionComesBack`; RDP by code review, its test comes with 0.4.0 |
+| Medium: an SSH server that asks for the password itself got it again with every question, six times from one click in the test. | It gets it once per attempt. At the second question RDP Hero stops, without an empty answer, because that counts as well. | `AnSshSignInThatMayBeRefusedIsNotRepeated` |
 
 ## Not changed, on purpose
 
@@ -78,6 +86,8 @@ only goes to the server that the user chose.
   sign-in, so the new key is used without the question. The key file is the one set in the connection.
 - **Connect when back in a tab that never connected.** There is no last session to compare with, so RDP Hero signs in with what the
   connection and Passbolt give at that moment, without asking. It still opens no prompt and does not sign in after a lock.
+
+Another one, known since 2026-12-25:
 
 - **Connect when back after a refused sign-in.** RDP Hero 0.3.3 does not remember that the user's own attempt was refused. When they select
   **Connect when back** after it, the same sign-in goes out once more. 0.4.0 remembers it and waits.

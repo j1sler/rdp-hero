@@ -418,13 +418,17 @@ public sealed class RdpEnforcementTests
     }
 
     /// <summary>
-    /// The whole tab, with a server on this PC that takes the password and closes the connection. That looks like the network, but it can be a
-    /// refusal, and repeating it could lock the account.
+    /// The whole tab, with a server on this PC that refuses the password. Closing the connection looks like the network, but it can be a refusal
+    /// too, and repeating it could lock the account.
     /// </summary>
-    [Fact]
-    public async Task AnSshSignInThatMayBeRefusedIsNotRepeated()
+    [Theory]
+    [InlineData(SshAnswer.Refuse)]
+    [InlineData(SshAnswer.Disconnect)]
+    [InlineData(SshAnswer.Drop)]
+    [InlineData(SshAnswer.AskAgain)]
+    public async Task AnSshSignInThatMayBeRefusedIsNotRepeated(SshAnswer answer)
     {
-        using var server = new RefusingSshServer { Answer = SshAnswer.Drop };
+        using var server = new RefusingSshServer { Answer = answer };
         using var vault = new TestVault();
         await vault.Services.Passbolt.UnlockAsync();
         await WindowsDesktop.OnControlThread(() =>
@@ -451,6 +455,37 @@ public sealed class RdpEnforcementTests
                 Assert.Contains("does not try again by itself", view.StatusText.Text);
                 view.WaitButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 GoesOutOnce(3);
+            }
+            finally
+            {
+                view.Cleanup();
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>The other way round: the network cuts a session, and the server needs a moment until it speaks SSH again.</summary>
+    [Fact]
+    public async Task ACutSshSessionComesBack()
+    {
+        using var server = new RefusingSshServer { Answer = SshAnswer.Accept };
+        using var vault = new TestVault();
+        await vault.Services.Passbolt.UnlockAsync();
+        await WindowsDesktop.OnControlThread(() =>
+        {
+            var connection = new SshConnection { Name = "srv01", Host = "127.0.0.1", Port = server.Port, PassboltResourceId = TestVault.Entry };
+            var view = new RdpHero.Views.SshSessionView(connection, vault.Services);
+            view._reconnector.Delay = (_, ct) => Task.Delay(10, ct);
+            var window = new Window { Content = view, ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
+            try
+            {
+                window.Show();
+                PumpUntil(() => view.StatusText.Text.StartsWith("Connected", StringComparison.Ordinal));
+                // The first connection only looks whether the port answers.
+                foreach (var _ in Enumerable.Range(0, 3)) server.Next.Enqueue(SshAnswer.NoGreeting);
+                server.Cut();
+                PumpUntil(() => server.Next.IsEmpty && view.StatusText.Text.StartsWith("Connected", StringComparison.Ordinal));
+                Assert.Equal(2, server.Tried);
             }
             finally
             {

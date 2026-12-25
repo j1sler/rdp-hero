@@ -21,6 +21,7 @@ public sealed class SshSession : IDisposable
     private SshClient? _client;
     private ShellStream? _shell;
     private SecretValue? _password;
+    private bool _answered; // a question of the server for the password
     private CancellationToken _signIn;
     private volatile bool _disposed;
     private volatile bool _ended;
@@ -209,9 +210,12 @@ public sealed class SshSession : IDisposable
         {
             if (_password != null && !prompt.IsEchoed && prompt.Request.Contains("password", StringComparison.OrdinalIgnoreCase))
             {
+                // Asked again: it was refused, or a new one is wanted. Repeating it can lock the account, and so can an empty answer.
+                if (_answered)
+                    throw new SshAuthenticationException("The server asked for a password again: it refused this one, or wants a new one. RDP Hero stopped.");
+                _answered = true;
                 prompt.Response = _password.Expose();
             }
-
         }
     }
 

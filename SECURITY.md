@@ -57,8 +57,10 @@ You should get a first reply within 14 days. This is a free, volunteer project, 
   concern the server you chose. Reconnecting never opens a prompt, never runs once RDP Hero locked
   since you connected or the connection was edited, never repeats a refused sign-in, and stops after five attempts
   without a stable session. What fails after an SSH server showed its host key counts as refused, because many servers do not say no but close
-  the connection or stay silent. For RDP, everything counts as refused that ends without a session after the certificate check. Two limits: **Connect when back** after a refused attempt of your own sends the same sign-in once more, and one attempt can present it
-  twice, because the Windows control connects a second time and an SSH server can ask again with "keyboard-interactive".
+  the connection or stay silent. For RDP, everything counts as refused that ends without a session after the certificate check.
+- Limits of that: **Connect when back** after a refused attempt of your own sends the same sign-in once more. One attempt can present a password
+  twice, because the Windows control connects a second time, and an SSH server that refused it can ask once more with "keyboard-interactive".
+  A refused RSA key is presented up to three times, once for each kind of signature.
 - `NoStoredSecretsTests` sends marked secrets through every kind of sign-in and searches everything RDP Hero wrote. It also
   lists every property that may be saved, so a new one cannot slip in unnoticed.
 

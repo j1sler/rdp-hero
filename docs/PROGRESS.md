@@ -468,3 +468,16 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
 - **Unverified:** The bar on a real screen, and `Lab_SessionsWorkInAProtectedProcess` (clipboard, detached, full screen), which needs a session with a
   screen. No review by another model family or a person for the last sign-in fixes. The release page says what was not tested.
 - **Next:** Run that lab test with a screen. The launch posts still name 0.3.2.
+
+### 2026-12-25: 0.3.4 prepared, one small fix
+
+- **Status:** In progress on the branch `release/0.3.4`. Not pushed, tagged or released.
+- **Change:** The name in a server's certificate cannot add lines to the question about it any more and is cut to 120 characters. The fault is in
+  0.2.0 to 0.3.3. The maintainer wanted a very small version, so nothing else changed.
+- **Evidence:** 356 tests pass, the 6 lab tests were skipped. Without the fix, the new test fails for all four misleading names.
+- **Review:** Claude Sonnet 5.6, read-only: nothing critical, high or medium. Its low findings about the texts are fixed. Sonnet is from the same
+  model family as the author, so this is not an independent audit.
+- **Known:** The 120 characters are still chosen by whoever made the certificate and can hold a sentence. With very wide characters, the question can still be
+  higher than a small screen. 0.4 handles both better.
+- **Unverified:** The lab tests, the installer, the update from 0.3.3, the question on a real screen.
+- **Next:** Lab tests, release build, install and update test. Then the maintainer decides about publishing and about an advisory.

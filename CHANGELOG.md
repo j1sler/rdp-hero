@@ -21,6 +21,7 @@
   already takes sign-ins, but fails them, now needs a click.
 - An SSH server that asks for the password itself ("keyboard-interactive") gets it once per attempt. Since 0.1.0, RDP Hero answered every such
   question with the same password, also when the server refused it and asked again, or wanted a new one.
+  Advisory for both: [GHSA-h6hw-296v-j8mc](https://github.com/j1sler/rdp-hero/security/advisories/GHSA-h6hw-296v-j8mc).
 - A network failure during an RDP sign-in no longer makes RDP Hero forget the password you typed or the Passbolt entry you picked.
 - When a connection has a domain, the sign-in prompt says that it is added to a username without one.
 - Several tabs that need Passbolt at the same time wait for one unlock instead of each asking.

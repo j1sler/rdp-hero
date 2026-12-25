@@ -456,3 +456,15 @@ The client uses the Windows-registered MsRdpClient10NotSafeForScripting control.
 - **Unverified:** Real servers that refuse in one of these two ways, and the Windows RDP control in this case (the test for it is on the 0.4 branch). One-time codes with
   "keyboard-interactive" do not work, as in 0.3.2.
 - **Next:** As above. The maintainer also decides whether 0.3.0 to 0.3.2 need a security advisory.
+
+### 2026-12-25: 0.3.3 published
+
+- **Status:** Done. The maintainer decided to release it with an advisory.
+- **Change:** Prerelease `v0.3.3` (setup, portable zip, checksums) and the advisory GHSA-h6hw-296v-j8mc for 0.1.0 to 0.3.2: the same SSH password could be
+  sent many times, which can lock an account.
+- **Evidence:** 350 tests passed in the release build, CI passed on `main`, the program carries the release commit, and the public downloads match
+  `SHA256SUMS.txt`. In the lab, on a fresh Windows Server 2025: 0.3.2 installed, updated to 0.3.3, started, uninstalled (settings stay), and
+  the portable version started. No known vulnerable packages.
+- **Unverified:** The bar on a real screen, and `Lab_SessionsWorkInAProtectedProcess` (clipboard, detached, full screen), which needs a session with a
+  screen. No review by another model family or a person for the last sign-in fixes. The release page says what was not tested.
+- **Next:** Run that lab test with a screen. The launch posts still name 0.3.2.

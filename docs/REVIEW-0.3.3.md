@@ -63,7 +63,7 @@ Found by Claude Sonnet while it reviewed 0.4, and fixed here too. Sonnet then re
 | Found | Fixed | Test |
 |---|---|---|
 | Medium, since 0.3.0: when an SSH server took the password and then closed the connection or stayed silent, reconnecting by itself sent it again, six times in all in the test. That can lock an account. The same for some RDP codes. | After the host key was accepted, a failure is never followed by another attempt without the user. For RDP, only a session that was up is followed by a new attempt, or a server that did not answer the certificate check before it. | `AnSshSignInThatMayBeRefusedIsNotRepeated`, `ACutSshSessionComesBack`; RDP by code review, its test comes with 0.4.0 |
-| Medium: an SSH server that asks for the password itself got it again with every question, six times from one click in the test. | It gets it once per attempt. At the second question RDP Hero stops, without an empty answer, because that counts as well. | `AnSshSignInThatMayBeRefusedIsNotRepeated` |
+| Medium: an SSH server that asks for the password itself got it again with every question, without a limit. | It gets it once per attempt. At the second question RDP Hero stops, without an empty answer, because that counts as well. | `AnSshSignInThatMayBeRefusedIsNotRepeated` |
 
 ## Not changed, on purpose
 

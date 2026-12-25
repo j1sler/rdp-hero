@@ -227,9 +227,9 @@ public partial class RdpSessionView : UserControl, ISessionView
                         ? $" No domain was sent for \"{attempt!.Username}\", so Windows used this PC's account domain. " +
                           @"Add it as DOMAIN\user in the account or Passbolt entry, or set the connection's domain."
                         : " Check the username and password, then Connect again.");
-                // Only the network: a sign-in that may have been refused is never repeated, that locks accounts.
-                bool again = _loggedIn ? _services.Config.Ui.AutoReconnect && RdpHost.WasConnectionLost(reason, serverReason, loggedIn: true)
-                    : quiet && RdpHost.NeverReached(reason, serverReason);
+                // Only a session that the network cut. Without one the server may have refused the sign-in, whatever the code says: the control connects a
+                // second time by itself and reports how that ended. Repeating it locks accounts. A server that is off fails the certificate check above.
+                bool again = _loggedIn && _services.Config.Ui.AutoReconnect && RdpHost.WasConnectionLost(reason, serverReason, loggedIn: true);
                 ReleaseHost();
                 Status = message;
                 if (again && !_reconnector.ConnectionLost(profile.Host, profile.Port))

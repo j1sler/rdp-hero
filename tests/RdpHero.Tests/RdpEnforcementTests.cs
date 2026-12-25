@@ -448,6 +448,7 @@ public sealed class RdpEnforcementTests
                 GoesOutOnce(1);
                 view._reconnector.ConnectionLost("127.0.0.1", server.Port); // as if a session had broken off
                 GoesOutOnce(2);
+                Assert.Contains("does not try again by itself", view.StatusText.Text);
                 view.WaitButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 GoesOutOnce(3);
             }

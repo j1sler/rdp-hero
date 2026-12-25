@@ -183,12 +183,6 @@ internal sealed class RdpHost() : AxHost("A0C63C30-F08D-4AB4-907C-34905D770C7D")
         // sockets that failed (516, 772, 1028, 2308).
         : reason is 260 or 264 or 267 or 516 or 520 or 772 or 1028 or 1540 or 1796 or 2308);
 
-    /// <summary>
-    /// True when an attempt surely ended before anything about the user went out: the name was not found (260, 520, 1540) or nothing answered at the
-    /// port (516). The other codes of <see cref="WasConnectionLost"/> also come when the server closes the connection after the sign-in, or says
-    /// nothing. The control does not tell the two apart.
-    /// </summary>
-    internal static bool NeverReached(int reason, int? serverReason) => serverReason == 0 && reason is 260 or 516 or 520 or 1540;
 
     internal void DisconnectSession()
     {

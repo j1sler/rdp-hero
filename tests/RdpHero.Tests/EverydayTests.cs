@@ -844,16 +844,6 @@ public sealed class ReconnectTests : IDisposable
     public void OnlyNetworkFailuresReconnect(int reason, int? serverReason, bool loggedIn, bool lost) =>
         Assert.Equal(lost, RdpHero.Controls.RdpHost.WasConnectionLost(reason, serverReason, loggedIn));
 
-    [Theory]
-    [InlineData(260, 0, true)] // the name was not found
-    [InlineData(516, 0, true)] // nothing answered at the port
-    [InlineData(516, 5, false)]
-    [InlineData(264, 0, false)] // too late or closed, maybe after the sign-in
-    [InlineData(2308, 0, false)]
-    [InlineData(2055, 0, false)] // wrong password
-    [InlineData(516, null, false)]
-    public void OnlyAnRdpSignInThatNeverWentOutIsRepeated(int reason, int? serverReason, bool never) =>
-        Assert.Equal(never, RdpHero.Controls.RdpHost.NeverReached(reason, serverReason));
 
     [Fact]
     public async Task AQuietSignInUsesWhatIsKnownAndAsksNothing()
